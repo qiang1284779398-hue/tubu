@@ -1,0 +1,35 @@
+name: Director Pack v8.9.24 MSL verification and ZIP
+on:
+  push:
+    branches:
+      - v8.9.24-msl-integration
+    paths:
+      - '导演包v8.9.23-增量索引版/**'
+      - '.github/workflows/director-pack-msl.yml'
+  workflow_dispatch:
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: MSL regression
+        working-directory: 导演包v8.9.23-增量索引版
+        run: python tools/test_msl.py
+      - name: Full package self-test
+        working-directory: 导演包v8.9.23-增量索引版
+        run: python tools/selftest.py
+      - name: Build complete director pack ZIP
+        run: |
+          mkdir -p dist
+          cp -a "导演包v8.9.23-增量索引版" "dist/导演包v8.9.24-MSL接入版"
+          cd dist
+          zip -qr "导演包v8.9.24-MSL接入版.zip" "导演包v8.9.24-MSL接入版"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: director-pack-v8.9.24-msl
+          path: dist/导演包v8.9.24-MSL接入版.zip
+          if-no-files-found: error
+          retention-days: 30

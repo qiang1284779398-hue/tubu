@@ -11,7 +11,7 @@ REQUIRED=[
  'templates/批次卡模板.md','templates/单章执行卡模板.md','templates/ULF-初始状态模板.json','templates/ULF-章节事件模板.json','templates/章事件计划.template.json','templates/周期观察.template.json','templates/周期申报.template.json','templates/卡注册.template.json',
  'tools/calc.py','tools/compile.py','tools/readrule.py','tools/plancheck.py','tools/cardcheck.py','tools/ledger.py','tools/worldstate.py','tools/change_scan.py',
  'tools/lint.py','tools/readcheck.py','tools/family.py','tools/dice.py','tools/verify.py','tools/releasecheck.py','tools/expression.py','tools/draft_events.py','tools/arith_scan.py','tools/livebook.py','tools/cardbirth.py',
- 'tools/selftest.py','tools/machine_signal.py','tools/test_msl.py','tools/test_compile.py','tools/test_plancheck.py','tools/test_cardcheck.py','tools/test_ledger.py',
+ 'tools/selftest.py','tools/test_compile.py','tools/test_plancheck.py','tools/test_cardcheck.py','tools/test_ledger.py',
  'tools/test_verify.py','tools/test_readrule.py','tools/test_releasecheck.py','tools/test_worldstate.py','tools/test_change_scan.py','tools/test_perception.py','tools/test_expression.py','tools/test_arc_gate.py','tools/test_draft_events.py','tools/test_open_ledgers.py','tools/test_arith_scan.py','tools/test_livebook.py','tools/test_cardsync.py','tools/test_gapscan.py','tools/test_bare_dialog.py','tools/test_opening_scan.py','tools/test_seam_scan.py'
 ]
 errors=[]
@@ -101,7 +101,7 @@ print(f'PASS｜Python语法检查：{len(pyfiles)}个脚本')
 print('PASS｜v7.6s六个原始脚本与附录3逐字节一致')
 
 failed=0
-for script in ('test_compile.py','test_plancheck.py','test_cardcheck.py','test_verify.py','test_readrule.py','test_ledger.py','test_releasecheck.py','test_worldstate.py','test_change_scan.py','test_perception.py','test_expression.py','test_arc_gate.py','test_draft_events.py','test_open_ledgers.py','test_arith_scan.py','test_livebook.py','test_cardsync.py','test_gapscan.py','test_bare_dialog.py','test_opening_scan.py','test_seam_scan.py','test_msl.py'):
+for script in ('test_compile.py','test_plancheck.py','test_cardcheck.py','test_verify.py','test_readrule.py','test_ledger.py','test_releasecheck.py','test_worldstate.py','test_change_scan.py','test_perception.py','test_expression.py','test_arc_gate.py','test_draft_events.py','test_open_ledgers.py','test_arith_scan.py','test_livebook.py','test_cardsync.py','test_gapscan.py','test_bare_dialog.py','test_opening_scan.py','test_seam_scan.py'):
     p=subprocess.run([sys.executable,str(TOOLS/script)],cwd=str(ROOT),capture_output=True,text=True)
     print(f'--- {script} ---')
     if p.stdout: print(p.stdout.rstrip())

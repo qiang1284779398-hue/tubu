@@ -42,12 +42,23 @@ jobs:
       - name: Full package self-test
         working-directory: 导演包v8.9.23-增量索引版
         run: python tools/selftest.py
-      - name: Build complete director pack ZIP
+      - name: Build complete director pack ZIP (UTF-8 filenames)
         run: |
-          mkdir -p dist
-          cp -a "导演包v8.9.23-增量索引版" "dist/导演包v8.9.24-MSL接入版"
-          cd dist
-          zip -qr "导演包v8.9.24-MSL接入版.zip" "导演包v8.9.24-MSL接入版"
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          source = Path("导演包v8.9.23-增量索引版")
+          target = Path("dist/导演包v8.9.24-MSL接入版")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          import shutil
+          shutil.copytree(source, target, dirs_exist_ok=True)
+          output = Path("dist/导演包v8.9.24-MSL接入版.zip")
+          with ZipFile(output, "w", ZIP_DEFLATED, compresslevel=9) as z:
+              for item in sorted(target.rglob("*")):
+                  if item.is_file():
+                      z.write(item, item.relative_to(target.parent).as_posix())
+          print("ZIP_FILES", sum(1 for p in target.rglob("*") if p.is_file()))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: director-pack-v8.9.24-msl

@@ -37,7 +37,7 @@ jobs:
               digest = hashlib.sha256(Path(rel).read_bytes()).hexdigest()
               old.append(digest + "  " + rel)
               print("MSL_SHA256|" + rel + "|" + digest)
-          manifest.write_text("\\n".join(old) + "\\n", encoding="utf-8")
+          manifest.write_text(chr(10).join(old) + chr(10), encoding="utf-8")
           PY
       - name: Full package self-test
         working-directory: 导演包v8.9.23-增量索引版

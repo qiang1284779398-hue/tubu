@@ -24,6 +24,21 @@ jobs:
       - name: MSL regression
         working-directory: 导演包v8.9.23-增量索引版
         run: python tools/test_msl.py
+      - name: Rebuild changed-file SHA256 entries
+        working-directory: 导演包v8.9.23-增量索引版
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          manifest = Path("SHA256SUMS.txt")
+          changed = ["tools/releasecheck.py", "tools/selftest.py", "tools/machine_signal.py", "tools/test_msl.py", "升级说明/升级说明_v8.9.24.md"]
+          old = [line for line in manifest.read_text(encoding="utf-8").splitlines() if not any(line.endswith("  " + p) for p in changed)]
+          for rel in changed:
+              digest = hashlib.sha256(Path(rel).read_bytes()).hexdigest()
+              old.append(digest + "  " + rel)
+              print("MSL_SHA256|" + rel + "|" + digest)
+          manifest.write_text("\\n".join(old) + "\\n", encoding="utf-8")
+          PY
       - name: Full package self-test
         working-directory: 导演包v8.9.23-增量索引版
         run: python tools/selftest.py

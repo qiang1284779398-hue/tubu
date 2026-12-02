@@ -6,6 +6,12 @@ on:
     paths:
       - '导演包v8.9.23-增量索引版/**'
       - '.github/workflows/director-pack-msl.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '导演包v8.9.23-增量索引版/**'
+      - '.github/workflows/director-pack-msl.yml'
   workflow_dispatch:
 jobs:
   verify-and-package:

@@ -598,6 +598,13 @@ def postpublish(args):
               f"（累计{idx['clauses_total']}条）｜{idx['semantic']}")
     except Exception as exc:
         print(f'SCANINDEX_WARN｜增量索引更新失败（不影响发布结果）：{type(exc).__name__}: {exc}')
+    # v8.9.24：MSL只读测量，在原发布链完全通过后执行；失败不影响发布。
+    try:
+        msl = load_module(TOOLS / 'machine_signal.py', 'postpublish_msl')
+        measured = msl.update(root, latest_no)
+        print(f"MSL｜第{latest_no}章机器信号已记录｜非空白字符{measured['metrics']['nonspace_chars']}｜句{measured['metrics']['sentence_count']}｜段{measured['metrics']['paragraph_count']}｜只测量不裁决")
+    except Exception as exc:
+        print(f'MSL_WARN｜机器信号测量失败（不影响发布结果）：{type(exc).__name__}: {exc}')
 
 
 def main():

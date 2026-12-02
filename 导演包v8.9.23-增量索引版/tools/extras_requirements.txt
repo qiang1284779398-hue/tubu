@@ -1,0 +1,10 @@
+# 导演包可选依赖锁定（v8.9.21 实测版本，Python 3.12）
+# 安装：python3 tools/install_extras.py（建独立 venv，系统环境不污染）
+rapidfuzz==3.14.7
+jieba==0.42.1
+scikit-learn==1.9.1
+networkx==3.7
+ruptures==1.1.10
+fastembed==0.9.1
+numpy==2.5.5
+scipy==1.18.1

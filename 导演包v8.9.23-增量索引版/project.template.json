@@ -1,0 +1,45 @@
+{
+  "book_title": "未命名作品",
+  "background": "在这里粘贴原始背景故事；不要由编译器改写。",
+  "total_chapters": 30,
+  "current_arc_chapters": 30,
+  "cumulative_chapters": 0,
+  "has_segment_reset": false,
+  "batch_chapters": 5,
+  "continue_token": "go",
+  "word_count": {
+    "min": 2000,
+    "max": 3000
+  },
+  "display_mode": "全文",
+  "viewpoint": "单视点",
+  "viewpoint_switch": false,
+  "type_intensity": {
+    "爽感": 50,
+    "悬念": 50,
+    "沉浸": 50,
+    "人物": 50,
+    "情绪": 50,
+    "智斗": 50
+  },
+  "topics": [],
+  "topic_mappings": {},
+  "keywords": [],
+  "style_terms": [],
+  "named_preset": false,
+  "outside_menu_terms": false,
+  "flags": {
+    "request_probe": false,
+    "archive_or_continue": false,
+    "project_setup": false,
+    "revision": false,
+    "self_awareness_world": false,
+    "main_cluster_name": false,
+    "disable_style_module": false,
+    "disable_reader_module": false
+  },
+  "explicit_intensities": [],
+  "notes": "explicit_intensities 只列用户明确给出的强度维度；未列出的维度可由 G/U 题材预设补缺省。叙述人称默认第一人称；若用户明确指定第三人称，请修改 narrative_person。",
+  "narrative_person": "第一人称",
+  "format_terms": []
+}

@@ -1,0 +1,90 @@
+{
+  "world_model": {
+    "schema": "ulf-world-v1",
+    "tracked_dimensions": [
+      "spatial",
+      "knowledge",
+      "memory",
+      "relationships",
+      "causality"
+    ],
+    "tracked_characters": [
+      "hero"
+    ],
+    "strict_spatial": true,
+    "open_items_strict": false,
+    "deadlines_strict": false,
+    "perception_strict": false,
+    "perception_rules": {
+      "version": "v8.9-1",
+      "caps": {
+        "see_action": 2,
+        "see_content": 0,
+        "hear_action": 1,
+        "hear_content": 0,
+        "read_action": 0,
+        "read_content": 0
+      },
+      "ability_bonuses": {
+        "far_sight": {
+          "see_action": 3,
+          "see_content": 1
+        },
+        "far_hearing": {
+          "hear_action": 2,
+          "hear_content": 1
+        }
+      }
+    }
+  },
+  "characters": {
+    "hero": {
+      "name": "请替换为主角姓名",
+      "location": {
+        "place_id": "home",
+        "zone_id": "main_room",
+        "certainty": "known"
+      },
+      "knowledge": {},
+      "memory": {},
+      "status": "alive",
+      "abilities": {
+        "perception": {}
+      },
+      "features": {},
+      "persona": {}
+    }
+  },
+  "items": {},
+  "locations": {
+    "home": {
+      "name": "请替换为起始地点",
+      "zones": [
+        "main_room"
+      ],
+      "zone_connections": {},
+      "connections": {
+        "street": true
+      }
+    },
+    "street": {
+      "name": "请替换为相邻地点",
+      "zones": [],
+      "connections": {
+        "home": true
+      }
+    }
+  },
+  "relationships": {},
+  "debts": {},
+  "tasks": {},
+  "plot_threads": {},
+  "deadlines": {},
+  "timeline": {
+    "world_clock": {
+      "tick": 0,
+      "label": "故事起始时刻"
+    }
+  },
+  "world_facts": {}
+}

@@ -1,0 +1,135 @@
+{
+  "schema": "ulf-events-v2",
+  "chapter": 1,
+  "no_change_reason": "",
+  "view_change_reason": "",
+  "checked_dimensions": [],
+  "events": [
+    {
+      "id": "ch0001-e001",
+      "op": "set",
+      "kind": "state",
+      "path": "/world_facts/事件001",
+      "before_auto": true,
+      "after": {
+        "description": "请填写本章实际发生的事实",
+        "chapter": 1
+      },
+      "reason": "登记本章实际发生的事实",
+      "causality": {
+        "mode": "autonomous",
+        "caused_by": [],
+        "explanation": "请说明该事件的主动选择、外部触发或自然发生原因"
+      },
+      "evidence": {
+        "source": "draft/ch0001.md",
+        "anchor": "请替换为正文中连续出现的至少六字原句"
+      }
+    },
+    {
+      "id": "ch0001-e002",
+      "op": "set",
+      "kind": "feature",
+      "path": "/characters/hero/features/scar",
+      "before_auto": true,
+      "after": {
+        "desc": "左手食指有疤",
+        "mutability": "immutable",
+        "keywords": [
+          "疤"
+        ]
+      },
+      "reason": "首次登记主角身份标识级特征",
+      "causality": {
+        "mode": "autonomous",
+        "caused_by": [],
+        "explanation": "开书建档：正文首次明确写出该特征，随章登记入特征账"
+      },
+      "evidence": {
+        "source": "draft/ch0001.md",
+        "anchor": "请替换为正文中写出该特征的原句"
+      }
+    },
+    {
+      "id": "ch0001-e003",
+      "op": "set",
+      "kind": "knowledge",
+      "path": "/characters/hero/knowledge/fact001",
+      "before_auto": true,
+      "after": {
+        "claim": "请填写角色本章新知道的事实",
+        "learned_chapter": 1,
+        "source_type": "observation",
+        "source_event_id": "ch0001-e003",
+        "source_ref": "亲眼看见",
+        "perception": {
+          "channel": "see",
+          "granularity": "content"
+        },
+        "target_character_id": "请替换为被观察角色ID"
+      },
+      "reason": "登记本章观察所得知识（感知账开启时 perception 与 target 必填）",
+      "causality": {
+        "mode": "autonomous",
+        "caused_by": [],
+        "explanation": "请说明观察发生的场景与角色当时所在位置"
+      },
+      "evidence": {
+        "source": "draft/ch0001.md",
+        "anchor": "请替换为正文中观察动作的原句"
+      }
+    },
+    {
+      "id": "ch0001-e004",
+      "op": "set",
+      "kind": "deadline",
+      "path": "/deadlines/dl001",
+      "before_auto": true,
+      "after": {
+        "label": "请填写期限事项（如：押金到期退还）",
+        "set_chapter": 1,
+        "due_chapter": 3,
+        "status": "open"
+      },
+      "reason": "登记本章产生的明确期限（期限账开启时使用，due_chapter 与 due_tick 二选一）",
+      "causality": {
+        "mode": "autonomous",
+        "caused_by": [],
+        "explanation": "请说明期限的来源：合同、约定或许诺的原文依据"
+      },
+      "evidence": {
+        "source": "draft/ch0001.md",
+        "anchor": "请替换为正文中写明期限的原句"
+      }
+    },
+    {
+      "id": "ch0001-e090",
+      "op": "set",
+      "kind": "persona",
+      "path": "/characters/hero/persona/no_alcohol",
+      "before_auto": true,
+      "after": {
+        "desc": "滴酒不沾",
+        "mode": "never",
+        "behavior_terms": [
+          "喝酒",
+          "饮酒",
+          "酒杯",
+          "啤酒",
+          "白酒"
+        ],
+        "status": "active"
+      },
+      "reason": "首次登记主角人设禁忌（人物卡同步入账）",
+      "causality": {
+        "mode": "autonomous",
+        "caused_by": [],
+        "explanation": "开书建档：人物卡人设条目过三问后同步登记入人设账"
+      },
+      "evidence": {
+        "source": "draft/ch0001.md",
+        "anchor": "请替换为正文中连续出现的至少六字原句"
+      }
+    }
+  ]
+}

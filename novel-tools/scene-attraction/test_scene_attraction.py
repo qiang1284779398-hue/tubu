@@ -90,8 +90,9 @@ class SceneAttractionTests(unittest.TestCase):
     def test_chinese_tokenizer_returns_useful_terms(self):
         tokens = tokenize("罗青走进古董市场，调查一份交易账本。")
         self.assertTrue(tokens)
-        self.assertTrue(any("古董" in token or "市场" in token or "调查" in token
-                            for token in tokens))
+        self.assertIn("古董", tokens)
+        self.assertIn("市场", tokens)
+        self.assertIn("调查", tokens)
 
     def test_similarity_metrics_are_bounded(self):
         metrics = overlap_metrics(

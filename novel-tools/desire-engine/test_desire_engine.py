@@ -273,6 +273,54 @@ class DesireEngineTests(unittest.TestCase):
                                 "pressure_before": 70, "pressure_after": 20})
         self.assertEqual(validate(d), [])
 
+    def test_metric_evidence_cannot_reuse_action_evidence(self):
+        d = self.data()
+        a = d["actions"][0]
+        a.update({"goal_progress_before": 10, "goal_progress_after": 20,
+                  "progress_evidence": a["evidence_quote"]})
+        report = audit(d, "主角把钥匙塞进袖口")
+        self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_NOT_INDEPENDENT"
+                            for x in report["findings"]))
+
+    def test_metric_evidence_cannot_reuse_consequence_evidence(self):
+        d = self.data()
+        a = d["actions"][0]
+        a.update({"pressure_before": 20, "pressure_after": 30,
+                  "pressure_evidence": a["consequence_evidence"]})
+        report = audit(d, "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短")
+        self.assertTrue(any(x["code"] == "PRESSURE_EVIDENCE_NOT_INDEPENDENT"
+                            for x in report["findings"]))
+
+    def test_progress_and_pressure_cannot_share_same_evidence(self):
+        d = self.data()
+        a = d["actions"][0]
+        a.update({"goal_progress_before": 10, "goal_progress_after": 20,
+                  "pressure_before": 20, "pressure_after": 30,
+                  "progress_evidence": "账册柜门打开，主角终于拿到关键账册",
+                  "pressure_evidence": "账册柜门打开，主角终于拿到关键账册"})
+        report = audit(d, "账册柜门打开，主角终于拿到关键账册")
+        codes = [x["code"] for x in report["findings"]]
+        self.assertIn("PRESSURE_EVIDENCE_NOT_INDEPENDENT", codes)
+
+    def test_metric_evidence_reuse_across_actions_warned(self):
+        d = self.data()
+        quote = "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短"
+        d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 20,
+                                "progress_evidence": quote})
+        d["actions"][1].update({"goal_progress_before": 10, "goal_progress_after": 20,
+                                "progress_evidence": quote})
+        report = audit(d, quote)
+        self.assertTrue(any(x["code"] == "METRIC_EVIDENCE_REUSED"
+                            for x in report["findings"]))
+
+    def test_metric_evidence_under_12_chars_blocked(self):
+        d = self.data()
+        d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 20,
+                                "progress_evidence": "钥匙已经到手"})
+        report = audit(d, "钥匙已经到手")
+        self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_TOO_SHORT"
+                            for x in report["findings"]))
+
     def test_strategy_change_requires_reason_and_evidence(self):
         d = self.data()
         d["actions"][0]["strategy_after"] = "制造假身份转移追查"

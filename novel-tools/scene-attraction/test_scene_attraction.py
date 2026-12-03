@@ -307,7 +307,7 @@ class SceneAttractionTests(unittest.TestCase):
             "警方查明账本被调包，核实账本编号和交易记录。", "查明")
         b = self._attach_delta(
             self._candidate_scene("CH001_SC003", "调查人员核实货单编号和仓库记录"),
-            "调查人员发现货单遭到替换，确认货单编号和仓库记录。", "发现")
+            "调查人员发现货单遭到替换，确认货单编号和交易记录。", "发现")
         middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
         found = state_delta_repeat_candidates([a, middle, b])
         self.assertEqual(len(found), 1)

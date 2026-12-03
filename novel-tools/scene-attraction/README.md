@@ -22,6 +22,14 @@ python -m pip install -r requirements-enhanced.txt
 SAE_DISABLE_OPTIONAL=1 python -m unittest -v
 ```
 
+小说项目有大量自创人名、地名、门派、科技名词时，可准备 jieba 用户词典（每行一个词，也可按 jieba 格式附词频和词性），运行时传入：
+
+```bash
+python scene_attraction.py novel.txt --user-dict project_terms.txt
+```
+
+这只改善专有名词切分，不会自动判断人物关系或剧情语义。
+
 ## 运行
 
 ```bash

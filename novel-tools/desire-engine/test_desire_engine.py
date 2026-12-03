@@ -357,9 +357,12 @@ class DesireEngineTests(unittest.TestCase):
     def test_desire_gap_ignores_actions_outside_active_window(self):
         d = self.data()
         d["desires"][0]["active_chapters"] = [3, 8]
+        in_window = copy.deepcopy(d["actions"][0])
+        in_window.update({"id": "A3", "chapter": 3})
+        d["actions"].append(in_window)
         codes = [x for x in audit(d, "主角把钥匙塞进袖口。")["findings"]
                  if x["code"] == "DESIRE_GAP"]
-        self.assertTrue(any(x["ref"] == "D1:3-8" for x in codes))
+        self.assertTrue(any(x["ref"] == "D1:4-8" for x in codes))
 
     def test_action_loop_warns_only_when_action_result_and_aftermath_repeat(self):
         d = self.data()

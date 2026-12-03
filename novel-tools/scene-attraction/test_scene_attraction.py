@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -293,11 +293,70 @@ class SceneAttractionTests(unittest.TestCase):
                              for hit in group))
         self.assertNotIn("STATE_CHANGE_WITHOUT_FOLLOWTHROUGH", scene["flags"])
 
+
+    def _attach_delta(self, scene, quote, trigger="查明"):
+        scene["state_changes"] = {"information": [
+            {"paragraph": 1, "trigger": trigger, "quote": quote}]}
+        scene["state_change_followthrough"] = {}
+        scene["state_delta_fingerprint"] = state_delta_fingerprint(scene)
+        return scene
+
+    def test_rewritten_scenes_with_same_state_increment_are_flagged(self):
+        a = self._attach_delta(
+            self._candidate_scene("CH001_SC001", "警方调查账本编号和交易记录"),
+            "警方查明账本被调包，核实账本编号和交易记录。", "查明")
+        b = self._attach_delta(
+            self._candidate_scene("CH001_SC003", "调查人员核实货单编号和仓库记录"),
+            "调查人员发现货单遭到替换，确认货单编号和仓库记录。", "发现")
+        middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
+        found = state_delta_repeat_candidates([a, middle, b])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["matched_dimension"], "information")
+        self.assertEqual(found[0]["status"], "REVIEW")
+
+    def test_same_dimension_but_different_objects_is_not_flagged(self):
+        a = self._attach_delta(
+            self._candidate_scene("CH001_SC001", "警方调查账本编号"),
+            "调查人员查明账本编号和交易记录。", "查明")
+        b = self._attach_delta(
+            self._candidate_scene("CH001_SC003", "医生检查生命体征"),
+            "医生确认病人已经脱离危险，检查生命体征。", "确认")
+        self.assertEqual(state_delta_repeat_candidates([
+            a, self._candidate_scene("CH001_SC002", "middle unrelated"), b]), [])
+
+    def test_shared_character_or_location_alone_is_not_state_delta_repeat(self):
+        a = self._attach_delta(
+            self._candidate_scene("CH001_SC001", "罗青走进仓库打开门窗"),
+            "罗青陷入危险，随后走进仓库打开门窗。", "陷入危险")
+        b = self._attach_delta(
+            self._candidate_scene("CH001_SC003", "罗青走进仓库打开灯光"),
+            "罗青成功脱险，随后走进仓库打开灯光。", "成功脱险")
+        self.assertEqual(state_delta_repeat_candidates([
+            a, self._candidate_scene("CH001_SC002", "middle unrelated"), b]), [])
+
+    def test_state_delta_repeat_ignores_short_scenes(self):
+        a = self._attach_delta(
+            self._candidate_scene("CH001_SC001", "账本被调包", chars=180),
+            "账本被调包，警方查明记录。")
+        b = self._attach_delta(
+            self._candidate_scene("CH001_SC003", "货单被替换", chars=190),
+            "货单被替换，调查组发现记录。", "发现")
+        self.assertEqual(state_delta_repeat_candidates([
+            a, self._candidate_scene("CH001_SC002", "middle"), b]), [])
+
+    def test_state_delta_repeat_does_not_cross_chapters(self):
+        text = (
+            "第一章\\n\\n警方查明账本被调包，核实账本编号和交易记录。\\n\\n"
+            "第二章\\n\\n调查人员发现货单遭到替换，确认货单编号和仓库记录。"
+        )
+        report = audit_text(text)
+        self.assertEqual(report["summary"]["state_delta_repeat_warnings"], 0)
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.7.0")
+        self.assertEqual(report["version"], "1.8.0")
 
 if __name__ == "__main__":
     unittest.main()

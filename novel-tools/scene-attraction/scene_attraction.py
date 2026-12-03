@@ -8,6 +8,7 @@ from pathlib import Path
 
 JIEBA_AVAILABLE = False
 RAPIDFUZZ_AVAILABLE = False
+USER_DICT_LOADED = False
 if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     try:
         import jieba
@@ -61,8 +62,19 @@ def tokenize(text):
     return [w for w in tokens if w not in STOP_TOKENS]
 
 
+def load_user_dictionary(path):
+    """Load project-specific names/terms into jieba when the optional tokenizer exists."""
+    global USER_DICT_LOADED
+    if not JIEBA_AVAILABLE:
+        return False
+    jieba.load_userdict(str(path))
+    USER_DICT_LOADED = True
+    return True
+
+
 def backend_info():
     return {"tokenizer":"jieba" if JIEBA_AVAILABLE else "regex_fallback",
+            "user_dictionary_loaded":USER_DICT_LOADED,
             "fuzzy_matcher":"rapidfuzz" if RAPIDFUZZ_AVAILABLE else "difflib_fallback",
             "optional_dependencies_enabled":bool(JIEBA_AVAILABLE or RAPIDFUZZ_AVAILABLE)}
 
@@ -338,9 +350,15 @@ def markdown_report(report):
 def main():
     ap = argparse.ArgumentParser(description="SAE v1.3 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
+    ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")
     ap.add_argument("--md-out", default="sae-report.md")
     args = ap.parse_args()
+    if args.user_dict:
+        if load_user_dictionary(args.user_dict):
+            print(f"已加载专有名词词典：{args.user_dict}")
+        else:
+            print("提示：未安装 jieba，专有名词词典未加载；将使用基础分词。")
     report = audit_text(read_text(Path(args.novel)))
     Path(args.json_out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     Path(args.md_out).write_text(markdown_report(report), encoding="utf-8")

@@ -227,9 +227,9 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_scene_progression_detects_ordered_action_then_outcome(self):
         text = (
-            "第一章\\n\\n罗青冲进仓库，抓住账本。\\n\\n"
-            "卖家被警方带走，交易记录也被查封。\\n\\n"
-            "随后调查查明账本属于失踪买家。"
+            "第一章\n\n罗青冲进仓库，抓住账本。\n\n"
+            "卖家认输了，交易终于成交了。\n\n"
+            "随后调查终于查明账本属于失踪买家。"
         )
         scene = audit_text(text)["scenes"][0]
         trace = scene["progression_evidence"]
@@ -239,7 +239,7 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertTrue(trace["ordered_outcome_then_followup_change"])
 
     def test_scene_progression_does_not_infer_desire_or_motivation(self):
-        text = "第一章\\n\\n罗青想赚钱，因为母亲需要手术费。他坐在椅子上。"
+        text = "第一章\n\n罗青想赚钱，因为母亲需要手术费。他坐在椅子上。"
         trace = audit_text(text)["scenes"][0]["progression_evidence"]
         self.assertEqual(trace["action_evidence"], [])
         self.assertFalse(trace["ordered_action_then_outcome"])
@@ -247,8 +247,8 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_scene_progression_does_not_join_separate_scenes(self):
         text = (
-            "第一章\\n\\n罗青冲进仓库。\\n\\n***\\n\\n"
-            "卖家被警方带走，交易记录被查封。"
+            "第一章\n\n罗青冲进仓库。\n\n***\n\n"
+            "卖家认输了，交易终于成交了。"
         )
         scenes = audit_text(text)["scenes"]
         self.assertEqual(len(scenes), 2)
@@ -256,7 +256,7 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertFalse(scenes[1]["progression_evidence"]["ordered_action_then_outcome"])
 
     def test_scene_progression_reports_missing_later_outcome_without_hard_warning(self):
-        text = "第一章\\n\\n" + ("罗青冲进仓库，抓住门框，环顾四周。\\n\\n" * 5)
+        text = "第一章\n\n" + ("罗青冲进仓库，抓住门框，环顾四周。\n\n" * 5)
         scene = audit_text(text)["scenes"][0]
         trace = scene["progression_evidence"]
         self.assertTrue(trace["action_evidence"])

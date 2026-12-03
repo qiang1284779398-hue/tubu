@@ -264,11 +264,40 @@ class SceneAttractionTests(unittest.TestCase):
         # The trace is evidence for review, not an automatic literary verdict.
         self.assertNotIn("ACTION_WITHOUT_OUTCOME_EVIDENCE", scene["flags"])
 
+    def test_state_change_followthrough_links_later_action_by_shared_anchors(self):
+        text = (
+            "第一章\n\n罗青查明账本属于失踪买家。\n\n"
+            "罗青把账本交给警方，随后打开仓库的监控。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        hits = scene["state_change_followthrough"]["information"]
+        self.assertTrue(any(hit["corroborated"] for hit in hits))
+        linked = next(hit for hit in hits if hit["corroborated"])
+        self.assertIn("账本", linked["followthrough_evidence"][0]["shared_anchors"])
+
+    def test_state_change_followthrough_rejects_unrelated_later_action(self):
+        text = (
+            "第一章\n\n罗青查明账本属于失踪买家。\n\n"
+            "另一边，保安推开车门，走进停车场。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        hits = scene["state_change_followthrough"]["information"]
+        self.assertFalse(any(hit["corroborated"] for hit in hits))
+
+    def test_terminal_state_change_does_not_require_followthrough(self):
+        text = "第一章\n\n罗青终于查明账本属于失踪买家。"
+        scene = audit_text(text)["scenes"][0]
+        self.assertTrue(scene["state_change_dimensions"])
+        self.assertFalse(any(hit["corroborated"]
+                             for group in scene["state_change_followthrough"].values()
+                             for hit in group))
+        self.assertNotIn("STATE_CHANGE_WITHOUT_FOLLOWTHROUGH", scene["flags"])
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.6.0")
+        self.assertEqual(report["version"], "1.7.0")
 
 if __name__ == "__main__":
     unittest.main()

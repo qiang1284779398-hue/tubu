@@ -48,6 +48,26 @@ python scene_attraction.py 小说正文.txt --json-out report.json --md-out repo
 python -m unittest -v
 ```
 
+## 状态增量校准基准（v1.8）
+
+运行带人工标签的种子语料：
+
+```bash
+python calibrate.py
+```
+
+要求所有样本均符合标签（用于校准迭代时的严格门禁）：
+
+```bash
+python calibrate.py --strict
+```
+
+- 样本位于 `calibration_cases.json`，每组明确标注预期是否为状态增量重复，并记录标注理由。
+- 报告 TP / FP / FN / TN、precision、recall、specificity 和逐例结果。
+- CI 在标准库与增强模式各运行一次。
+- 当前仅是 6 组人工设计的合成种子样本，**不能代表真实小说上的准确率**，不能拿小样本指标宣称模型已经校准完成。
+- 新增样本应先由独立读者盲标，再揭示程序结果；阈值调整必须保留旧基准，避免只针对已知样本过拟合。
+
 ## v1.8 新增与修正
 
 - 状态增量重复候选：同一章节内比较相隔 1–4 场的场景，寻找变化维度和变化对象锚点重合的候选。

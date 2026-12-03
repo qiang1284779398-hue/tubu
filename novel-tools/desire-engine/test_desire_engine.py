@@ -16,12 +16,12 @@ class DesireEngineTests(unittest.TestCase):
             ],
             "actions": [
                 {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
-                 "choice_made": "冒险独自潜入", "cost_paid": "门锁撬痕暴露行动路线", "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕", "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
+                 "strategy_before": "潜入", "strategy_after": "潜入", "choice_made": "冒险独自潜入", "cost_paid": "门锁撬痕暴露行动路线", "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕", "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
                  "state_before_evidence": "守卫把钥匙挂在腰间", "state_after_evidence": "主角把钥匙塞进袖口",
                  "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},
                  "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
                 {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
-                 "choice_made": "调走守卫并承担副手起疑", "cost_paid": "副手开始怀疑调令来源，对手失去副手信任", "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下", "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
+                 "strategy_before": "调走守卫", "strategy_after": "调走守卫", "choice_made": "调走守卫并承担副手起疑", "cost_paid": "副手开始怀疑调令来源，对手失去副手信任", "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下", "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
                  "state_before_evidence": "守卫仍在仓库门口值守", "state_after_evidence": "守卫全部去东门集合",
                  "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},
                  "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
@@ -111,7 +111,7 @@ class DesireEngineTests(unittest.TestCase):
     def test_state_chain_break_detected(self):
         d = self.data()
         d["actions"].append({
-            "id": "A3", "desire_id": "D1", "chapter": 3, "action": "用钥匙打开账册柜",
+            "id": "A3", "desire_id": "D1", "chapter": 3, "strategy_before": "潜入", "strategy_after": "潜入", "action": "用钥匙打开账册柜",
             "immediate_result": "柜门打开", "dramatic_consequence": "账册柜打开后，主角必须在守卫赶到前找到原始账册", "consequence_evidence": "主角必须在守卫赶到前找到原始账册", "evidence_quote": "主角将钥匙插进柜门锁孔",
              "state_before_evidence": "钥匙仍在主角手中", "state_after_evidence": "账册柜的门被钥匙打开",
             "state_before": {"钥匙": "守卫腰间", "风险": "锁被动过，可能暴露"},
@@ -215,6 +215,25 @@ class DesireEngineTests(unittest.TestCase):
         manuscript = "守卫发现门锁被动过，立刻记下了门锁上的新划痕。"
         report = audit(d, manuscript)
         self.assertTrue(any(x["code"] == "COST_EVIDENCE_REUSED" for x in report["findings"]))
+
+
+    def test_strategy_change_requires_reason_and_evidence(self):
+        d = self.data()
+        d["actions"][0]["strategy_after"] = "制造假身份转移追查"
+        self.assertTrue(any("strategy_change_reason" in e for e in validate(d)))
+        self.assertTrue(any("strategy_change_evidence" in e for e in validate(d)))
+
+    def test_strategy_change_evidence_not_found(self):
+        d = self.data()
+        d["actions"][0].update({"strategy_after":"改走水路","strategy_change_reason":"门锁痕迹暴露路线","strategy_change_evidence":"正文完全没有这段策略变化证据"})
+        report = audit(d, "守卫把钥匙挂在腰间。主角把钥匙塞进袖口。")
+        self.assertTrue(any(x["code"] == "STRATEGY_CHANGE_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+
+    def test_strategy_chain_break(self):
+        d = self.data()
+        d["actions"].append({"id":"A3","desire_id":"D1","chapter":3,"action":"改走水路","strategy_before":"正面潜入","strategy_after":"改走水路","choice_made":"放弃正门路线","cost_paid":"耗掉两小时","cost_evidence":"主角在水渠里摸索了整整两个小时","immediate_result":"避开守卫","evidence_quote":"主角从水渠里爬了出来","state_before":{"路线":"正门","风险":"暴露"},"state_after":{"路线":"水渠","风险":"暂时安全"},"state_before_evidence":"主角仍站在仓库正门外","state_after_evidence":"主角从水渠里爬了出来","dramatic_consequence":"守卫封锁了正门，水渠出口成为唯一通道","consequence_evidence":"守卫已经封死仓库正门，水渠出口成了唯一通道"})
+        report = audit(d, "守卫把钥匙挂在腰间。主角把钥匙塞进袖口。守卫发现门锁被动过，立刻记下了门锁上的新划痕。主角从水渠里爬了出来。")
+        self.assertTrue(any(x["code"] == "STRATEGY_CHAIN_BREAK" for x in report["findings"]))
 
 if __name__ == "__main__":
     unittest.main()

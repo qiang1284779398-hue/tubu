@@ -1,6 +1,6 @@
 {
-  "corpus_version": "seed-1",
-  "purpose": "Human-labelled synthetic calibration seed for lexical state-delta repeat screening. Labels describe the supplied pair, not literary quality.",
+  "corpus_version": "seed-1-plus-challenge-1",
+  "purpose": "Two-tier human-labelled synthetic benchmark: frozen regression gate plus exploratory challenge set. Labels describe the supplied pair, not literary quality.",
   "cases": [
     {
       "id": "P01_info_same_evidence_chain",
@@ -43,6 +43,92 @@
       "left": "两家商会正式结盟，共同经营南港的粮食航线。",
       "right": "兄弟二人决裂，分割祖宅和旧工厂的产权。",
       "rationale": "都是关系维度变化，但关系对象与变化结果不同。"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "id": "X01_hidden_accounting_discovery",
+      "expected_repeat": true,
+      "left": "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。",
+      "right": "审计员发现乙货单隐瞒了一笔未登记的秘密转款，金额与仓库签收单不符。",
+      "rationale": "挑战：对象从账本变为货单，但读者只获得同类的未登记转款异常信息；算法是否能越过对象词差异。"
+    },
+    {
+      "id": "X02_hidden_evidence_discovery",
+      "expected_repeat": true,
+      "left": "警方查明旧档案里有一份被抽走的证词，证词编号与封存目录不符。",
+      "right": "记者发现新录音中有一段被剪掉的供述，音频编号与备份清单不符。",
+      "rationale": "挑战：不同载体上重复获得“材料被篡改/缺失”的信息增量。"
+    },
+    {
+      "id": "X03_hidden_identity_discovery",
+      "expected_repeat": true,
+      "left": "调查组确认账本的签名并非财务主管本人，笔迹与授权样本不符。",
+      "right": "保安查明门禁记录不是值班经理刷卡，指纹与登记样本不符。",
+      "rationale": "挑战：不同身份载体上重复揭示记录归属造假。"
+    },
+    {
+      "id": "X04_hidden_resource_gain",
+      "expected_repeat": true,
+      "left": "商会拿到北区仓库的独家使用权，合同明确有效期为三年。",
+      "right": "车队获得南区码头的优先装卸权，协议明确有效期为三年。",
+      "rationale": "挑战：不同资源对象，但都是取得一项三年期独占/优先经营权。"
+    },
+    {
+      "id": "X05_hidden_risk_exposure",
+      "expected_repeat": true,
+      "left": "罗青身份暴露，匿名账户与他的真实姓名被警方关联。",
+      "right": "林岚行踪暴露，秘密住址与她的工作证号码被追查组关联。",
+      "rationale": "挑战：不同人物与信息对象，但都是隐匿身份/行踪被追查方关联。"
+    },
+    {
+      "id": "X06_hidden_relationship_break",
+      "expected_repeat": true,
+      "left": "两名合伙人正式决裂，双方撤销共同经营协议并停止分红。",
+      "right": "师徒二人彻底反目，双方解除共同项目授权并停止收益分配。",
+      "rationale": "挑战：关系对象不同，但都从合作关系转为终止合作和收益。"
+    },
+    {
+      "id": "X07_progressive_investigation",
+      "expected_repeat": false,
+      "left": "罗青查明账本的第一笔款项来自东港。",
+      "right": "罗青查明货单对应的船只在第三号码头停靠。",
+      "rationale": "连续调查：先确定资金来源，再确定船只停靠点，新增的是不同事实，不应只因都是调查发现而判重复。"
+    },
+    {
+      "id": "X08_progressive_cause_chain",
+      "expected_repeat": false,
+      "left": "调查员发现仓库门锁在凌晨被更换。",
+      "right": "调查员证实更换门锁的人使用了失窃的工牌。",
+      "rationale": "递进调查：后场解释前场发现的实施者身份，信息在累积而非重复。"
+    },
+    {
+      "id": "X09_progressive_timeline",
+      "expected_repeat": false,
+      "left": "记者查明死者最后一次通话发生在周二晚间。",
+      "right": "记者确认通话结束后手机在周三凌晨才重新开机。",
+      "rationale": "时间线递进：两个时间事实共同构成新时间链。"
+    },
+    {
+      "id": "X10_same_person_place_new_outcome",
+      "expected_repeat": false,
+      "left": "罗青在河西仓库发现东侧出口被封，决定改走屋顶。",
+      "right": "罗青在河西仓库找到失踪的运输清单，确认货物已转往南港。",
+      "rationale": "人物地点重复，但一个是逃生路径变化，一个是货物流向信息变化。"
+    },
+    {
+      "id": "X11_same_dimension_different_target",
+      "expected_repeat": false,
+      "left": "周家拿到黑松矿区的采矿许可证，开始开采北坡矿层。",
+      "right": "赵家拿到白石山的运输许可证，开始经营南线公路。",
+      "rationale": "同为资源获得，但资源对象、权利范围和后续用途不同。"
+    },
+    {
+      "id": "X12_same_surface_word_different_fact",
+      "expected_repeat": false,
+      "left": "警方查明账本上的数字被财务主管涂改，原始金额为八十万。",
+      "right": "警方查明账本被盗走，保险柜里只剩空白封皮。",
+      "rationale": "共享账本和查明等词，但一场揭示金额篡改，另一场揭示实物失窃。"
     }
   ]
 }

@@ -1,4 +1,4 @@
-name: Scene Attraction Engine # v1.8 calibration
+name: Scene Attraction Engine # v1.8.1 calibration
 on:
   push:
     branches: [feature/scene-attraction-v1]

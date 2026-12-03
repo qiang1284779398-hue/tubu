@@ -202,20 +202,33 @@ def audit_text(text):
 
 def markdown_report(report):
     s = report["summary"]
-    lines = ["# SAE 场景引力审计报告", "", f"- 版本：{report['version']}",
-             f"- 章节：{s['chapters']}；场景：{s['scenes']}",
-             f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
-             f"- 相邻重复候选：{s['repeat_warnings']}", "",
-             "> 本报告是正文结构筛查，不是文学评分。", ""]
+    lines = [
+        "# SAE 场景引力审计报告", "",
+        f"- 版本：{report['version']}",
+        f"- 章节：{s['chapters']}；场景：{s['scenes']}",
+        f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
+        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
+        "> 本报告是正文结构筛查，不是文学评分。", ""
+    ]
     for x in report["scenes"]:
-        lines += [f"## {x['scene_id']} [{x['status']}]", "",
-                  f"- 边界置信度：{x['boundary_confidence']}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
-                  f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
-                  f"- 风险：{', '.join(x['flags']) or '无'}", "",
-                  "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""]
+        arc = x.get("arc_signals", {})
+        lines += [
+            f"## {x['scene_id']} [{x['status']}]", "",
+            f"- 边界置信度：{x['boundary_confidence']}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
+            f"- 主要场景功能候选：{x.get('primary_role_candidate','未识别')}；其他候选：{', '.join(x.get('role_candidates',[])) or '无'}",
+            f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
+            f"- 推进信号：前段压力={arc.get('early_pressure_detected',False)}；中段行动={arc.get('middle_action_detected',False)}；后段变化={arc.get('late_change_signal_detected',False)}；信号集中度={arc.get('signal_concentration',0)}",
+            f"- 风险：{', '.join(x['flags']) or '无'}", "",
+            "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""
+        ]
         for kind, items in x["evidence"].items():
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))
+        lines.append("")
+    if report.get("same_role_runs"):
+        lines += ["## 连续同类场景候选", ""]
+        for run in report["same_role_runs"]:
+            lines.append(f"- {run['role_candidate']}：{'、'.join(run['scene_ids'])}")
         lines.append("")
     lines += ["## 局限", ""] + [f"- {x}" for x in report["limitations"]]
     return "\n".join(lines)

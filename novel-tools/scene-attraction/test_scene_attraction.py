@@ -334,6 +334,17 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertEqual(state_delta_repeat_candidates([
             a, self._candidate_scene("CH001_SC002", "middle unrelated"), b]), [])
 
+
+    def test_single_shared_place_phrase_is_not_two_independent_anchors(self):
+        a = self._attach_delta(
+            self._candidate_scene("CH001_SC001", "河西仓库爆炸封路"),
+            "罗青陷入绝境，河西仓库的通道被爆炸碎石封死。", "陷入绝境")
+        b = self._attach_delta(
+            self._candidate_scene("CH001_SC003", "河西仓库火灾扑灭"),
+            "罗青成功脱险，河西仓库的火势被消防队彻底扑灭。", "成功脱险")
+        self.assertEqual(state_delta_repeat_candidates([
+            a, self._candidate_scene("CH001_SC002", "middle unrelated"), b]), [])
+
     def test_state_delta_repeat_ignores_short_scenes(self):
         a = self._attach_delta(
             self._candidate_scene("CH001_SC001", "账本被调包", chars=180),

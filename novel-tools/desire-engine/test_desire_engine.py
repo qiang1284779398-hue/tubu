@@ -16,9 +16,13 @@ class DesireEngineTests(unittest.TestCase):
             ],
             "actions": [
                 {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
-                 "immediate_result": "钥匙到手", "evidence_quote": "主角把钥匙塞进袖口",\n                 "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},\n                 "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
+                 "immediate_result": "钥匙到手", "evidence_quote": "主角把钥匙塞进袖口",
+                 "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},
+                 "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
                 {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
-                 "immediate_result": "仓库空档", "evidence_quote": "对手命令守卫全部去东门集合",\n                 "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},\n                 "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
+                 "immediate_result": "仓库空档", "evidence_quote": "对手命令守卫全部去东门集合",
+                 "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},
+                 "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
             ],
             "conflicts": [{"desire_a": "D1", "desire_b": "D2", "collision": "争夺账册",
                            "consequence": "双方摊牌"}]

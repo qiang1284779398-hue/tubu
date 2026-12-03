@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -49,11 +49,42 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertTrue(all("THREE_PLUS_SCENES_SAME_ROLE_CANDIDATE" in s["flags"]
                             for s in report["scenes"]))
 
+    def test_textual_transition_has_boundary_evidence(self):
+        text = "罗青推开大厅的门。\n\n卖家拒绝展示账本。\n\n两人争执起来。\n\n与此同时，另一边的仓库里，保安打开了监控。"
+        scenes = split_scenes_detailed(text)
+        self.assertEqual(len(scenes), 2)
+        self.assertEqual(scenes[1][1]["confidence"], "MEDIUM")
+        self.assertIn("与此同时", scenes[1][1]["cue"])
+
+    def test_vague_time_phrase_alone_does_not_split(self):
+        text = "罗青走进大厅。\n\n卖家拒绝报价。\n\n两人争执起来。\n\n半小时后，他终于冷静下来。"
+        self.assertEqual(len(split_scenes(text)), 1)
+
+    def test_scene_ids_are_unique_across_chapters(self):
+        text = (
+            "第一章 开始\n\n罗青调查账本，发现一条线索。\n\n***\n\n"
+            "他调查仓库，核对门口记录。\n\n"
+            "第二章 继续\n\n他继续调查名单，发现另一个名字。"
+        )
+        report = audit_text(text)
+        ids = [scene["scene_id"] for scene in report["scenes"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(report["summary"]["same_role_runs"], 0)
+
+    def test_no_cross_chapter_adjacent_overlap_warning(self):
+        text = (
+            "第一章 开始\n\n罗青调查账本，发现一条线索。\n\n"
+            "第二章 继续\n\n罗青调查账本，发现一条线索。"
+        )
+        report = audit_text(text)
+        self.assertEqual(report["summary"]["repeat_warnings"], 0)
+        self.assertEqual(report["summary"]["exact_duplicates"], 0)
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.1.0")
+        self.assertEqual(report["version"], "1.2.0")
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
+REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence", "goal_progress_before", "goal_progress_after", "pressure_before", "pressure_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -117,6 +117,10 @@ def validate(data):
                     errors.append(f"actions[{i}] 策略发生变化时必须填写 {field}")
             if isinstance(a.get("strategy_change_evidence"), str) and len(norm(a["strategy_change_evidence"])) < 8:
                 errors.append(f"actions[{i}].strategy_change_evidence 去空白后至少需要 8 个字符")
+        for metric in ("goal_progress_before", "goal_progress_after", "pressure_before", "pressure_after"):
+            value = a.get(metric)
+            if type(value) is not int or not 0 <= value <= 100:
+                errors.append(f"actions[{i}].{metric} 必须是 0..100 的整数（不接受布尔值）")
         consequence = a.get("dramatic_consequence")
         if not isinstance(consequence, str) or not consequence.strip():
             errors.append(f"actions[{i}].dramatic_consequence 必须说明行动造成的持续剧情变化")
@@ -275,6 +279,55 @@ def audit(data, manuscript_text):
             if not isinstance(reason, str) or not reason.strip():
                 findings.append({"level": "BLOCKER", "code": "STRATEGY_CHANGE_REASON_MISSING", "ref": ref, "message": "策略发生变化却没有说明触发原因"})
 
+    # Goal progress and primary-pressure evolution are coarse tracking indices.
+    for a in data.get("actions", []):
+        if not isinstance(a, dict):
+            continue
+        ref = a.get("id")
+        for before_key, after_key, evidence_key, label, code_prefix in (
+            ("goal_progress_before", "goal_progress_after", "progress_evidence", "目标进度", "PROGRESS"),
+            ("pressure_before", "pressure_after", "pressure_evidence", "主要阻力", "PRESSURE"),
+        ):
+            before, after = a.get(before_key), a.get(after_key)
+            if type(before) is not int or type(after) is not int:
+                continue
+            if before != after:
+                quote = norm(a.get(evidence_key))
+                if len(quote) < 8:
+                    findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_TOO_SHORT", "ref": ref,
+                                     "message": label + "发生变化，但正文证据过短或缺失"})
+                elif quote not in manuscript_norm:
+                    findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_NOT_FOUND", "ref": ref,
+                                     "message": label + "变化证据在正文中找不到"})
+    for did, acts_for_chain in by_desire.items():
+        ordered = [a for _, a in sorted(
+            [(i, a) for i, a in enumerate(acts_for_chain) if type(a.get("chapter")) is int],
+            key=lambda item: (item[1]["chapter"], item[0]))]
+        for previous, current in zip(ordered, ordered[1:]):
+            for prev_key, curr_key, code_name, label in (
+                ("goal_progress_after", "goal_progress_before", "PROGRESS_CHAIN_BREAK", "目标进度"),
+                ("pressure_after", "pressure_before", "PRESSURE_CHAIN_BREAK", "主要阻力"),
+            ):
+                prev_value, curr_value = previous.get(prev_key), current.get(curr_key)
+                if type(prev_value) is int and type(curr_value) is int and prev_value != curr_value:
+                    findings.append({"level": "WARN", "code": code_name,
+                                     "ref": f"{previous.get('id')}->{current.get('id')}",
+                                     "message": f"连续行动的{label}前后数值接不上"})
+        if len(ordered) >= 4:
+            recent = ordered[-4:]
+            deltas = [a.get("goal_progress_after") - a.get("goal_progress_before")
+                      for a in recent if type(a.get("goal_progress_before")) is int
+                      and type(a.get("goal_progress_after")) is int]
+            if len(deltas) == 4 and all(delta == 0 for delta in deltas):
+                findings.append({"level": "WARN", "code": "GOAL_STAGNATION", "ref": did,
+                                 "message": "最近连续 4 次行动的目标进度均无变化；检查是否原地打转"})
+            pressure_deltas = [a.get("pressure_after") - a.get("pressure_before")
+                               for a in recent if type(a.get("pressure_before")) is int
+                               and type(a.get("pressure_after")) is int]
+            if len(pressure_deltas) == 4 and all(delta == 0 for delta in pressure_deltas):
+                findings.append({"level": "WARN", "code": "PRESSURE_FLATLINE", "ref": did,
+                                 "message": "最近连续 4 次行动的主要阻力均无变化；仅提示复核，不代表剧情必须升级"})
+
     # Track state transitions per desire. The same tracked dimension must carry
     # forward from one action's after-state into the next action's before-state.
     for did, acts_for_chain in by_desire.items():
@@ -372,7 +425,7 @@ def audit(data, manuscript_text):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.5.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.6.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

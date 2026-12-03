@@ -206,10 +206,32 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
             "relationship":evidence(paras,RELATION_RE), "payoff":evidence(paras,PAYOFF_RE)},
         "fingerprint":fingerprint(body), "excerpt":body[:360]}
 
+def overlap_metrics(a, b, document_frequency=None, document_count=0):
+    ta, tb = tokenize(a), tokenize(b)
+    sa, sb = set(ta), set(tb)
+    if not sa or not sb:
+        return {"token_jaccard":0.0,"weighted_jaccard":0.0,
+                "sequence_similarity":0.0,"combined_similarity":0.0}
+    jaccard = len(sa & sb) / len(sa | sb)
+    df = document_frequency or {}
+    def weight(token):
+        return 1.0 + math.log((document_count + 1) / (df.get(token, 0) + 1))
+    weighted_intersection = sum(weight(t) for t in sa & sb)
+    weighted_union = sum(weight(t) for t in sa | sb)
+    weighted = weighted_intersection / weighted_union if weighted_union else 0.0
+    left, right = " ".join(ta), " ".join(tb)
+    if RAPIDFUZZ_AVAILABLE:
+        sequence = fuzz.ratio(left, right) / 100.0
+    else:
+        sequence = difflib.SequenceMatcher(None, left, right, autojunk=False).ratio()
+    combined = 0.65 * weighted + 0.35 * sequence
+    return {"token_jaccard":round(jaccard,4),"weighted_jaccard":round(weighted,4),
+            "sequence_similarity":round(sequence,4),"combined_similarity":round(combined,4)}
+
+
 def overlap_ratio(a, b):
-    ta, tb = set(TOKEN_RE.findall(a)), set(TOKEN_RE.findall(b))
-    if not ta or not tb: return 0.0
-    return len(ta & tb) / len(ta | tb)
+    """Backward-compatible similarity scalar."""
+    return overlap_metrics(a, b)["combined_similarity"]
 
 def audit_text(text):
     all_scenes, chapters = [], []

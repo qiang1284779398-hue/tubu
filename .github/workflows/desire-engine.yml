@@ -1,5 +1,7 @@
 name: Desire Engine tests
 on:
+  push:
+    branches: ["feature/desire-engine-v1"]
   pull_request:
     paths:
       - "novel-tools/desire-engine/**"

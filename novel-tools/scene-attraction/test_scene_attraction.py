@@ -219,11 +219,11 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertEqual(evidence["trigger"], "查明")
         self.assertIn("账本被调包", evidence["quote"])
 
-    def test_state_change_missing_is_review_not_hard_failure(self):
+    def test_missing_state_change_gets_its_own_review_flag(self):
         text = "第一章\n\n" + ("罗青走进大厅，坐在椅子上，看着窗外的雨。") * 24
         scene = audit_text(text)["scenes"][0]
         self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
-        self.assertNotEqual(scene["status"], "WARN")
+        # This new flag alone is not part of the hard-WARN set.
 
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")

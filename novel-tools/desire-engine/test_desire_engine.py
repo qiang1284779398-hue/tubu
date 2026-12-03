@@ -16,12 +16,12 @@ class DesireEngineTests(unittest.TestCase):
             ],
             "actions": [
                 {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
-                 "strategy_before": "潜入", "strategy_after": "潜入", "choice_made": "冒险独自潜入", "cost_paid": "门锁撬痕暴露行动路线", "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕", "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
+                 "strategy_before": "潜入", "strategy_after": "潜入", "goal_progress_before": 10, "goal_progress_after": 10, "pressure_before": 20, "pressure_after": 20, "choice_made": "冒险独自潜入", "cost_paid": "门锁撬痕暴露行动路线", "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕", "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
                  "state_before_evidence": "守卫把钥匙挂在腰间", "state_after_evidence": "主角把钥匙塞进袖口",
                  "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},
                  "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
                 {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
-                 "strategy_before": "调走守卫", "strategy_after": "调走守卫", "choice_made": "调走守卫并承担副手起疑", "cost_paid": "副手开始怀疑调令来源，对手失去副手信任", "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下", "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
+                 "strategy_before": "调走守卫", "strategy_after": "调走守卫", "goal_progress_before": 10, "goal_progress_after": 10, "pressure_before": 20, "pressure_after": 20, "choice_made": "调走守卫并承担副手起疑", "cost_paid": "副手开始怀疑调令来源，对手失去副手信任", "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下", "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
                  "state_before_evidence": "守卫仍在仓库门口值守", "state_after_evidence": "守卫全部去东门集合",
                  "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},
                  "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
@@ -216,6 +216,62 @@ class DesireEngineTests(unittest.TestCase):
         report = audit(d, manuscript)
         self.assertTrue(any(x["code"] == "COST_EVIDENCE_REUSED" for x in report["findings"]))
 
+
+    def test_progress_and_pressure_metrics_valid(self):
+        d = self.data()
+        a = d["actions"][0]
+        a.update({"goal_progress_before": 20, "goal_progress_after": 10,
+                  "pressure_before": 70, "pressure_after": 40})
+        self.assertEqual(validate(d), [])
+
+    def test_metrics_reject_bool_and_out_of_range(self):
+        d = self.data()
+        d["actions"][0].update({"goal_progress_before": True, "goal_progress_after": 101,
+                                "pressure_before": -1, "pressure_after": 20})
+        errors = validate(d)
+        self.assertEqual(sum("必须是 0..100 的整数" in e for e in errors), 3)
+
+    def test_progress_change_requires_matching_evidence(self):
+        d = self.data()
+        d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 20})
+        report = audit(d, "主角把钥匙塞进袖口")
+        self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+
+    def test_pressure_change_requires_matching_evidence(self):
+        d = self.data()
+        d["actions"][0].update({"pressure_before": 10, "pressure_after": 20})
+        report = audit(d, "主角把钥匙塞进袖口")
+        self.assertTrue(any(x["code"] == "PRESSURE_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+
+    def test_progress_and_pressure_chain_break(self):
+        d = self.data()
+        d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 30,
+                                "pressure_before": 20, "pressure_after": 50})
+        d["actions"].append({"id":"A3","desire_id":"D1","chapter":3,
+            "goal_progress_before":40,"goal_progress_after":20,
+            "pressure_before":60,"pressure_after":30})
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertIn("PROGRESS_CHAIN_BREAK", codes)
+        self.assertIn("PRESSURE_CHAIN_BREAK", codes)
+
+    def test_four_action_goal_stagnation(self):
+        d = self.data()
+        first = d["actions"][0]
+        first.update({"goal_progress_before": 20, "goal_progress_after": 20,
+                      "pressure_before": 50, "pressure_after": 50})
+        for i in range(3):
+            a = copy.deepcopy(first)
+            a.update({"id":f"A{10+i}","chapter":i+2})
+            d["actions"].append(a)
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertIn("GOAL_STAGNATION", codes)
+        self.assertIn("PRESSURE_FLATLINE", codes)
+
+    def test_progress_decrease_and_pressure_relief_are_allowed(self):
+        d = self.data()
+        d["actions"][0].update({"goal_progress_before": 80, "goal_progress_after": 30,
+                                "pressure_before": 70, "pressure_after": 20})
+        self.assertEqual(validate(d), [])
 
     def test_strategy_change_requires_reason_and_evidence(self):
         d = self.data()

@@ -7,7 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
 REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence", "goal_progress_before", "goal_progress_after", "pressure_before", "pressure_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
@@ -382,6 +382,41 @@ def audit(data, manuscript_text):
                     "message": "同一欲望的连续行动状态接不上，需核实中间是否发生了未登记变化：" + "、".join(sorted(broken))
                 })
 
+    # Anti-stagnation: compare outcomes inside each desire chain. This is a
+    # conservative text-pattern warning, not semantic plot understanding.
+    for did, acts_for_chain in by_desire.items():
+        ordered_loop = [a for _, a in sorted(
+            [(i, a) for i, a in enumerate(acts_for_chain) if type(a.get("chapter")) is int],
+            key=lambda item: (item[1]["chapter"], item[0]))]
+        for previous, current in zip(ordered_loop, ordered_loop[1:]):
+            prev_action, curr_action = norm(previous.get("action")), norm(current.get("action"))
+            prev_result, curr_result = norm(previous.get("immediate_result")), norm(current.get("immediate_result"))
+            prev_consequence = norm(previous.get("dramatic_consequence"))
+            curr_consequence = norm(current.get("dramatic_consequence"))
+            prev_strategy = norm(previous.get("strategy_after"))
+            curr_strategy = norm(current.get("strategy_before"))
+            same_action = bool(prev_action and curr_action and prev_action == curr_action)
+            same_outcome = bool(prev_result and curr_result and prev_result == curr_result)
+            same_aftermath = bool(prev_consequence and curr_consequence and prev_consequence == curr_consequence)
+            # A changed strategy is evidence that a repeated attempt may be a
+            # deliberate retry with a new method; do not label that pair a loop.
+            strategy_continues = not prev_strategy or not curr_strategy or prev_strategy == curr_strategy
+            if same_action and same_outcome and same_aftermath and strategy_continues:
+                findings.append({"level": "WARN", "code": "ACTION_LOOP",
+                                 "ref": f"{previous.get('id')}->{current.get('id')}",
+                                 "message": "相邻行动的做法、即时结果和持续后果完全重复，且策略没有改变；检查是否只是重复写同一轮剧情"})
+
+        if len(ordered_loop) >= 3:
+            recent = ordered_loop[-3:]
+            results = [norm(a.get("immediate_result")) for a in recent]
+            consequences = [norm(a.get("dramatic_consequence")) for a in recent]
+            strategies = [norm(a.get("strategy_after")) for a in recent]
+            if (all(results) and len(set(results)) == 1
+                    and all(consequences) and len(set(consequences)) == 1
+                    and len(set(strategies)) == 1):
+                findings.append({"level": "WARN", "code": "REPEATED_RESULT", "ref": did,
+                                 "message": "最近连续 3 次行动得到完全相同的即时结果与持续后果，且策略未变；检查是否反复获得同一种结果而没有打开新局面"})
+
     for did, d in desires.items():
         acts = by_desire.get(did, [])
         span = d.get("active_chapters", [1, 10**9])
@@ -444,7 +479,7 @@ def audit(data, manuscript_text):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.6.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.8.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

@@ -1,30 +1,102 @@
+import copy
 import unittest
 from desire_engine import validate, audit
 
-class T(unittest.TestCase):
-    def data(self):
-        return {"manuscript":"主角把钥匙塞进袖口。对手命令守卫全部去东门集合。",
-        "characters":[{"name":"主角"},{"name":"对手"}],
-        "desires":[
-        {"id":"D1","character":"主角","want":"拿到账册","stakes":"坐牢","cost":"暴露秘密","strategy":"潜入","active_chapters":[1,3]},
-        {"id":"D2","character":"对手","want":"销毁账册","stakes":"失去职位","cost":"牺牲盟友","strategy":"调走守卫","active_chapters":[1,3]}],
-        "actions":[
-        {"id":"A1","desire_id":"D1","chapter":1,"action":"潜入取钥匙","immediate_result":"钥匙到手","evidence_quote":"主角把钥匙塞进袖口"},
-        {"id":"A2","desire_id":"D2","chapter":2,"action":"调走守卫","immediate_result":"仓库空档","evidence_quote":"对手命令守卫全部去东门集合"}],
-        "conflicts":[{"desire_a":"D1","desire_b":"D2","collision":"争夺账册","consequence":"双方摊牌"}]}
-    def test_valid(self): self.assertEqual(validate(self.data()),[])
-    def test_evidence(self): self.assertFalse(any(x["code"]=="EVIDENCE_NOT_FOUND" for x in audit(self.data(),self.data()["manuscript"])["findings"]))
-    def test_missing_quote(self):
-        d=self.data(); d["actions"][0]["evidence_quote"]="不存在"
-        self.assertTrue(any(x["code"]=="EVIDENCE_NOT_FOUND" for x in audit(d,d["manuscript"])["findings"]))
-    def test_no_agency(self):
-        d=self.data(); d["actions"]=[d["actions"][1]]
-        self.assertTrue(any(x["code"]=="DESIRE_WITHOUT_AGENCY" for x in audit(d,d["manuscript"])["findings"]))
-    def test_passenger(self):
-        d=self.data(); d["characters"].append({"name":"路人"})
-        self.assertTrue(any(x["code"]=="PASSENGER_CHARACTER" for x in audit(d,d["manuscript"])["findings"]))
-    def test_fake_conflict(self):
-        d=self.data(); d["desires"][1]["want"]="拿到账册"; d["desires"][1]["stakes"]="坐牢"
-        self.assertTrue(any(x["code"]=="FAKE_CONFLICT" for x in audit(d,d["manuscript"])["findings"]))
 
-if __name__=="__main__": unittest.main()
+class DesireEngineTests(unittest.TestCase):
+    def data(self):
+        return {
+            "manuscript": "正文.txt",
+            "characters": [{"name": "主角"}, {"name": "对手"}],
+            "desires": [
+                {"id": "D1", "character": "主角", "want": "拿到账册", "stakes": "坐牢",
+                 "cost": "暴露秘密", "strategy": "潜入", "active_chapters": [1, 3]},
+                {"id": "D2", "character": "对手", "want": "销毁账册", "stakes": "失去职位",
+                 "cost": "牺牲盟友", "strategy": "调走守卫", "active_chapters": [1, 3]}
+            ],
+            "actions": [
+                {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
+                 "immediate_result": "钥匙到手", "evidence_quote": "主角把钥匙塞进袖口"},
+                {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
+                 "immediate_result": "仓库空档", "evidence_quote": "对手命令守卫全部去东门集合"}
+            ],
+            "conflicts": [{"desire_a": "D1", "desire_b": "D2", "collision": "争夺账册",
+                           "consequence": "双方摊牌"}]
+        }
+
+    def test_valid(self):
+        self.assertEqual(validate(self.data()), [])
+
+    def test_evidence_found(self):
+        d = self.data()
+        manuscript = "主角把钥匙塞进袖口。对手命令守卫全部去东门集合。"
+        self.assertFalse(any(x["code"] == "EVIDENCE_NOT_FOUND"
+                             for x in audit(d, manuscript)["findings"]))
+
+    def test_missing_quote(self):
+        d = self.data()
+        d["actions"][0]["evidence_quote"] = "这段内容根本没有出现在正文里面"
+        report = audit(d, "主角把钥匙塞进袖口")
+        self.assertTrue(any(x["code"] == "EVIDENCE_NOT_FOUND" for x in report["findings"]))
+
+    def test_no_agency(self):
+        d = self.data()
+        d["actions"] = [d["actions"][1]]
+        self.assertTrue(any(x["code"] == "DESIRE_WITHOUT_AGENCY"
+                            for x in audit(d, "主角把钥匙塞进袖口")[ "findings"]))
+
+    def test_passenger(self):
+        d = self.data()
+        d["characters"].append({"name": "路人"})
+        self.assertTrue(any(x["code"] == "PASSENGER_CHARACTER"
+                            for x in audit(d, "主角把钥匙塞进袖口")["findings"]))
+
+    def test_fake_conflict(self):
+        d = self.data()
+        d["desires"][1]["want"] = "拿到账册"
+        d["desires"][1]["stakes"] = "坐牢"
+        self.assertTrue(any(x["code"] == "FAKE_CONFLICT"
+                            for x in audit(d, "主角把钥匙塞进袖口")["findings"]))
+
+    def test_empty_shell_rejected(self):
+        d = {"manuscript": "正文.txt", "characters": [], "desires": [], "actions": [], "conflicts": []}
+        self.assertTrue(validate(d))
+
+    def test_top_level_arrays_required(self):
+        d = self.data()
+        d["actions"] = {}
+        self.assertTrue(any("actions 必须是数组" in e for e in validate(d)))
+
+    def test_bool_chapter_rejected(self):
+        d = self.data()
+        d["actions"][0]["chapter"] = True
+        self.assertTrue(any("chapter 必须是正整数" in e for e in validate(d)))
+
+    def test_bool_active_chapter_rejected(self):
+        d = self.data()
+        d["desires"][0]["active_chapters"] = [True, 3]
+        self.assertTrue(any("active_chapters 必须是" in e for e in validate(d)))
+
+    def test_short_evidence_rejected(self):
+        d = self.data()
+        d["actions"][0]["evidence_quote"] = "钥匙"
+        self.assertTrue(any("至少需要 8 个字符" in e for e in validate(d)))
+
+    def test_duplicate_action_id_rejected(self):
+        d = self.data()
+        d["actions"][1]["id"] = d["actions"][0]["id"]
+        self.assertTrue(any("行动 id 重复" in e for e in validate(d)))
+
+    def test_unknown_character_rejected(self):
+        d = self.data()
+        d["desires"][0]["character"] = "未登记的人"
+        self.assertTrue(any("未登记在 characters" in e for e in validate(d)))
+
+    def test_dangling_conflict_rejected(self):
+        d = self.data()
+        d["conflicts"][0]["desire_b"] = "MISSING"
+        self.assertTrue(any("引用了不存在的欲望" in e for e in validate(d)))
+
+
+if __name__ == "__main__":
+    unittest.main()

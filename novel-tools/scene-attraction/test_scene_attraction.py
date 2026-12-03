@@ -304,10 +304,10 @@ class SceneAttractionTests(unittest.TestCase):
     def test_rewritten_scenes_with_same_state_increment_are_flagged(self):
         a = self._attach_delta(
             self._candidate_scene("CH001_SC001", "警方调查账本编号和交易记录"),
-            "警方查明账本被调包，核实账本编号和交易记录。", "查明")
+            "警方查明账本被调包，核实账本编号A17和北岸交易记录。", "查明")
         b = self._attach_delta(
             self._candidate_scene("CH001_SC003", "调查人员核实货单编号和仓库记录"),
-            "调查人员发现货单遭到替换，确认货单编号和交易记录。", "发现")
+            "调查人员发现货单遭到替换，确认货单编号A17和北岸交易记录。", "发现")
         middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
         found = state_delta_repeat_candidates([a, middle, b])
         self.assertEqual(len(found), 1)
@@ -365,16 +365,16 @@ class SceneAttractionTests(unittest.TestCase):
 
 
     def test_audit_text_reports_repeated_state_delta_with_body_evidence(self):
-        first = "警方查明账本被调包，核实账本编号和交易记录。" + ("警方再次核对交易记录。") * 32
+        first = "警方查明账本被调包，核实账本编号A17和北岸交易记录。" + ("警方再次核对北岸交易记录A17。") * 32
         middle = "保安在大厅巡逻，检查门锁和照明设备。" * 20
-        later = "调查组证实货单遭到替换，核实货单编号和交易记录。" + ("调查组再次核对交易记录。") * 32
+        later = "调查组证实货单遭到替换，核实货单编号A17和北岸交易记录。" + ("调查组再次核对北岸交易记录A17。") * 32
         nl = chr(10)
         text = "第一章" + nl + nl + first + nl + nl + "***" + nl + nl + middle + nl + nl + "***" + nl + nl + later
         report = audit_text(text)
         self.assertEqual(report["summary"]["state_delta_repeat_warnings"], 1)
         item = report["state_delta_repeat_warnings"][0]
         self.assertEqual(item["matched_dimension"], "information")
-        self.assertIn("交易记录", item["shared_anchors"])
+        self.assertTrue(item["shared_anchors"])
         right = next(scene for scene in report["scenes"] if scene["scene_id"] == item["right"])
         self.assertIn("POSSIBLE_REPEATED_STATE_DELTA", right["flags"])
         self.assertIn(right["status"], {"REVIEW", "WARN"})

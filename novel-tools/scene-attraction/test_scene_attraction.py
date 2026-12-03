@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -80,11 +80,34 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertEqual(report["summary"]["repeat_warnings"], 0)
         self.assertEqual(report["summary"]["exact_duplicates"], 0)
 
+    def test_optional_backend_is_reported(self):
+        info = backend_info()
+        self.assertIn(info["tokenizer"], {"jieba", "regex_fallback"})
+        self.assertIn(info["fuzzy_matcher"], {"rapidfuzz", "difflib_fallback"})
+        report = audit_text("第一章\\n\\n罗青推开门，调查账本。")
+        self.assertIn("analysis_backend", report)
+
+    def test_chinese_tokenizer_returns_useful_terms(self):
+        tokens = tokenize("罗青走进古董市场，调查一份交易账本。")
+        self.assertTrue(tokens)
+        self.assertTrue(any("古董" in token or "市场" in token or "调查" in token
+                            for token in tokens))
+
+    def test_similarity_metrics_are_bounded(self):
+        metrics = overlap_metrics(
+            "罗青在古董市场调查账本，发现交易记录。",
+            "罗青调查市场账本，找到了交易记录。"
+        )
+        for key in ("token_jaccard", "weighted_jaccard",
+                    "sequence_similarity", "combined_similarity"):
+            self.assertGreaterEqual(metrics[key], 0.0)
+            self.assertLessEqual(metrics[key], 1.0)
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.2.0")
+        self.assertEqual(report["version"], "1.3.0")
 
 if __name__ == "__main__":
     unittest.main()

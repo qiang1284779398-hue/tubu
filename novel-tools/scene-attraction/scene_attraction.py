@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -228,6 +228,63 @@ def scene_progression_evidence(paras):
         "terminal_state_change_dimensions": sorted({x["dimension"] for x in changes})
     }
 
+
+CHANGE_ANCHOR_STOP = {
+    "他", "她", "他们", "她们", "自己", "对方", "东西", "事情",
+    "然后", "于是", "已经", "终于", "开始", "继续", "随后", "之后",
+    "发现", "查明", "得知", "获得", "拿到", "失去", "交出", "决定",
+    "改变", "关系", "目标", "资源", "信息", "风险", "成功", "失败",
+    "打开", "关闭", "进入", "离开", "冲进", "走进", "看见", "知道"
+}
+
+
+def change_anchor_terms(text):
+    """Extract conservative lexical anchors; these are not semantic entities."""
+    terms = set()
+    for run in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+", text):
+        if not re.fullmatch(r"[\u4e00-\u9fff]+", run):
+            if run.lower() not in CHANGE_ANCHOR_STOP:
+                terms.add(run.lower())
+            continue
+        if len(run) <= 4:
+            candidates = {run}
+        else:
+            candidates = {run[i:i + n] for n in (2, 3, 4)
+                          for i in range(max(0, len(run) - n + 1))}
+        terms.update(term for term in candidates
+                     if term not in CHANGE_ANCHOR_STOP and len(term) >= 2)
+    return terms
+
+
+def state_change_followthrough(paras, state_changes):
+    """Find later same-scene action/result text sharing lexical anchors with a change."""
+    report = {}
+    for dimension, hits in state_changes.items():
+        dimension_hits = []
+        for hit in hits:
+            before = change_anchor_terms(hit["quote"])
+            candidates = []
+            for paragraph_index in range(hit["paragraph"], len(paras)):
+                paragraph = paras[paragraph_index]
+                if not (ACTION_RE.search(paragraph) or RESULT_RE.search(paragraph)):
+                    continue
+                overlap = sorted(before & change_anchor_terms(paragraph))
+                if len(overlap) >= 2 or any(len(term) >= 4 for term in overlap):
+                    candidates.append({
+                        "paragraph": paragraph_index + 1,
+                        "shared_anchors": overlap[:8],
+                        "quote": paragraph[:220]
+                    })
+                    break
+            dimension_hits.append({
+                "change_paragraph": hit["paragraph"],
+                "trigger": hit["trigger"],
+                "corroborated": bool(candidates),
+                "followthrough_evidence": candidates
+            })
+        report[dimension] = dimension_hits
+    return report
+
 def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     confidence = boundary["confidence"]
     body = "\n\n".join(paras)
@@ -267,6 +324,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
            "interpretation":"heuristic_positions_only"}
     state_changes = state_change_evidence(paras)
     progression = scene_progression_evidence(paras)
+    change_followthrough = state_change_followthrough(paras, state_changes)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -292,7 +350,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "progression_evidence":progression, "arc_signals":arc, "counts":counts,
+        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -520,7 +578,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.6 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.7 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

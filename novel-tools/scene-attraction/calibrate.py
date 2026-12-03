@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Run the labelled seed benchmark for SAE state-delta repeat screening."""
+"""Run SAE's frozen regression gate and exploratory challenge benchmark."""
 from __future__ import annotations
 
 import argparse
@@ -27,10 +27,10 @@ def make_scene(scene_id: str, quote: str) -> dict:
     return scene
 
 
-def run_corpus(corpus: dict) -> dict:
+def score_cases(cases: list[dict]) -> dict:
     rows = []
     tp = fp = fn = tn = 0
-    for case in corpus["cases"]:
+    for case in cases:
         left = make_scene(case["id"] + "_A", case["left"])
         middle = {
             "scene_id": case["id"] + "_M",
@@ -69,7 +69,6 @@ def run_corpus(corpus: dict) -> dict:
     recall = tp / (tp + fn) if tp + fn else 0.0
     specificity = tn / (tn + fp) if tn + fp else 0.0
     return {
-        "corpus_version": corpus.get("corpus_version", "unknown"),
         "cases": len(rows),
         "confusion": {"TP": tp, "FP": fp, "FN": fn, "TN": tn},
         "metrics": {
@@ -78,7 +77,24 @@ def run_corpus(corpus: dict) -> dict:
             "specificity": round(specificity, 3),
         },
         "rows": rows,
-        "warning": "Small synthetic seed benchmark; not a representative estimate of real-novel performance.",
+    }
+
+
+def run_corpus(corpus: dict) -> dict:
+    gate = score_cases(corpus.get("cases", []))
+    challenge = score_cases(corpus.get("challenge_cases", []))
+    return {
+        "corpus_version": corpus.get("corpus_version", "unknown"),
+        "frozen_regression_gate": gate,
+        "exploratory_challenge_set": challenge,
+        "strict_gate_errors": (
+            gate["confusion"]["FP"] + gate["confusion"]["FN"]
+        ),
+        "warning": (
+            "Synthetic labelled cases are diagnostic fixtures, not an estimate "
+            "of real-novel accuracy. Challenge-set errors are reported but do "
+            "not fail the frozen regression gate."
+        ),
     }
 
 
@@ -89,14 +105,15 @@ def main() -> int:
         default=str(Path(__file__).with_name("calibration_cases.json")),
         help="Path to the labelled JSON corpus",
     )
-    parser.add_argument("--strict", action="store_true",
-                        help="Exit nonzero when any labelled case is misclassified")
+    parser.add_argument(
+        "--strict", action="store_true",
+        help="Exit nonzero when any frozen regression-gate case is misclassified",
+    )
     args = parser.parse_args()
     corpus = json.loads(Path(args.corpus).read_text(encoding="utf-8"))
     report = run_corpus(corpus)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    errors = report["confusion"]["FP"] + report["confusion"]["FN"]
-    return 1 if args.strict and errors else 0
+    return 1 if args.strict and report["strict_gate_errors"] else 0
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
 REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
@@ -156,16 +156,26 @@ def audit(data, manuscript_text):
     # Track state transitions per desire. The same tracked dimension must carry
     # forward from one action's after-state into the next action's before-state.
     for did, acts_for_chain in by_desire.items():
-        ordered = sorted(
-            [a for a in acts_for_chain if type(a.get("chapter")) is int],
-            key=lambda a: (a["chapter"], str(a.get("id", "")))
-        )
+        ordered = [
+            a for _, a in sorted(
+                [(index, a) for index, a in enumerate(acts_for_chain)
+                 if type(a.get("chapter")) is int],
+                key=lambda item: (item[1]["chapter"], item[0])
+            )
+        ]
         for previous, current in zip(ordered, ordered[1:]):
             prev_after = previous.get("state_after")
             curr_before = current.get("state_before")
             if not isinstance(prev_after, dict) or not isinstance(curr_before, dict):
                 continue
             shared = set(prev_after) & set(curr_before)
+            if not shared:
+                findings.append({
+                    "level": "WARN", "code": "STATE_CHAIN_UNLINKED",
+                    "ref": f"{previous.get('id')}->{current.get('id')}",
+                    "message": "连续行动没有共同追踪的状态维度，无法验证前后衔接；请复用至少一个状态维度"
+                })
+                continue
             broken = [key for key in shared if norm(prev_after[key]) != norm(curr_before[key])]
             if broken:
                 findings.append({

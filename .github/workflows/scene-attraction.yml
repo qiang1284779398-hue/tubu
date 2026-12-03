@@ -1,0 +1,23 @@
+name: Scene Attraction Engine
+on:
+  push:
+    branches: [feature/scene-attraction-v1]
+    paths:
+      - "novel-tools/scene-attraction/**"
+      - ".github/workflows/scene-attraction.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile
+        run: python -m py_compile novel-tools/scene-attraction/scene_attraction.py novel-tools/scene-attraction/test_scene_attraction.py
+      - name: Unit tests
+        working-directory: novel-tools/scene-attraction
+        run: python -m unittest -v

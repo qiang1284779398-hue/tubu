@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
+REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -87,7 +87,7 @@ def validate(data):
         for k in REQ_A:
             if k not in a or a[k] is None or a[k] == "":
                 errors.append(f"actions[{i}] 缺少 {k}")
-        for k in ("id", "desire_id", "action", "immediate_result", "evidence_quote", "dramatic_consequence", "consequence_evidence"):
+        for k in ("id", "desire_id", "action", "choice_made", "cost_paid", "cost_evidence", "immediate_result", "evidence_quote", "dramatic_consequence", "consequence_evidence"):
             if k in a and (not isinstance(a[k], str) or not a[k].strip()):
                 errors.append(f"actions[{i}].{k} 必须是非空字符串")
         if isinstance(a.get("id"), str) and a["id"].strip():
@@ -311,7 +311,7 @@ def audit(data, manuscript_text):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.3.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.4.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

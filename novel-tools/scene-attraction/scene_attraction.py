@@ -319,6 +319,7 @@ def markdown_report(report):
     lines = [
         "# SAE 场景引力审计报告", "",
         f"- 版本：{report['version']}",
+        f"- 分析后端：分词={report.get('analysis_backend',{}).get('tokenizer')}；相似度={report.get('analysis_backend',{}).get('fuzzy_matcher')}；专有词典={report.get('analysis_backend',{}).get('user_dictionary_loaded',False)}",
         f"- 章节：{s['chapters']}；场景：{s['scenes']}",
         f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
         f"- 相邻重复候选：{s.get('repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",

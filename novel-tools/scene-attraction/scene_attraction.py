@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.7: conservative, evidence-first scene attraction audit."""
+"""SAE v1.8: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -252,7 +252,10 @@ def change_anchor_terms(text):
             candidates = {run[i:i + n] for n in (2, 3, 4)
                           for i in range(max(0, len(run) - n + 1))}
         terms.update(term for term in candidates
-                     if term not in CHANGE_ANCHOR_STOP and len(term) >= 2)
+                     if term not in CHANGE_ANCHOR_STOP and len(term) >= 2
+                     and not ACTION_RE.search(term)
+                     and not RESULT_RE.search(term)
+                     and not any(pattern.search(term) for pattern in STATE_CHANGE_PATTERNS.values()))
     return terms
 
 
@@ -332,7 +335,7 @@ def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
                     if a["dimension"] != b["dimension"]:
                         continue
                     shared = sorted(set(a["anchors"]) & set(b["anchors"]))
-                    if len(shared) < 2 and not any(len(x) >= 4 for x in shared):
+                    if len(shared) < 2 or not any(len(x) >= 4 for x in shared):
                         continue
                     score = (len(shared), sum(map(len, shared)))
                     if best is None or score > best[0]:
@@ -637,7 +640,7 @@ def markdown_report(report):
         f"- 分析后端：分词={report.get('analysis_backend',{}).get('tokenizer')}；相似度={report.get('analysis_backend',{}).get('fuzzy_matcher')}；专有词典={report.get('analysis_backend',{}).get('user_dictionary_loaded',False)}",
         f"- 章节：{s['chapters']}；场景：{s['scenes']}",
         f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
-        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
+        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；状态增量重复候选：{s.get('state_delta_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
         "> 本报告是正文结构筛查，不是文学评分。", ""
     ]
     for x in report["scenes"]:
@@ -668,6 +671,17 @@ def markdown_report(report):
             lines.append(f"  - 共同词项：{', '.join(item['shared_terms']) or '无'}")
             lines.append("  - 左场景：" + item["evidence"]["left_excerpt"].replace("\n", " "))
             lines.append("  - 右场景：" + item["evidence"]["right_excerpt"].replace("\n", " "))
+        lines.append("")
+    if report.get("state_delta_repeat_warnings"):
+        lines += ["## 状态增量重复候选（仅供复核）", ""]
+        for item in report["state_delta_repeat_warnings"]:
+            lines.append(
+                f"- {item['left']} ↔ {item['right']}；中间隔 {item['intervening_scenes']} 场；"
+                f"共同维度={', '.join(item['shared_dimensions'])}；锚点={', '.join(item['shared_anchors'])}"
+            )
+            lines.append(f"  - 变化触发：{item['left_trigger']} ↔ {item['right_trigger']}；匹配维度={item['matched_dimension']}")
+            lines.append("  - 左侧变化：" + item["evidence"]["left_change_quote"].replace("\n", " "))
+            lines.append("  - 右侧变化：" + item["evidence"]["right_change_quote"].replace("\n", " "))
         lines.append("")
     if report.get("same_role_runs"):
         lines += ["## 连续同类场景候选", ""]

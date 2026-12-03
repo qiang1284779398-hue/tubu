@@ -27,10 +27,33 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertTrue(scene["evidence"]["result"])
         self.assertEqual(scene["boundary_confidence"], "LOW")
 
+    def test_scene_role_is_only_a_candidate(self):
+        text = "第一章\n\n罗青调查账本，发现一条线索。\n\n他继续核对记录，终于查到交易日期。"
+        scene = audit_text(text)["scenes"][0]
+        self.assertEqual(scene["primary_role_candidate"], "investigation")
+        self.assertIn("investigation", scene["role_candidates"])
+
+    def test_action_without_late_change_is_flagged(self):
+        text = "第一章\n\n罗青冲进大厅，抓住桌沿。\n\n他拔出手机，决定立刻打电话。"
+        scene = audit_text(text)["scenes"][0]
+        self.assertIn("NO_LATE_CHANGE_SIGNAL", scene["flags"])
+
+    def test_three_adjacent_same_role_candidate_is_flagged(self):
+        text = (
+            "第一章\n\n罗青调查账本，发现一条线索。\n\n***\n\n"
+            "他调查仓库，核对门口记录。\n\n***\n\n"
+            "他继续调查名单，发现另一个名字。"
+        )
+        report = audit_text(text)
+        self.assertEqual(report["summary"]["same_role_runs"], 1)
+        self.assertTrue(all("THREE_PLUS_SCENES_SAME_ROLE_CANDIDATE" in s["flags"]
+                            for s in report["scenes"]))
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
+        self.assertEqual(report["version"], "1.1.0")
 
 if __name__ == "__main__":
     unittest.main()

@@ -54,7 +54,7 @@ STATE_CHANGE_PATTERNS = {
     "resource": re.compile(r"(?:获得|拿到|夺得|夺回|失去|交出|交付|付出|赔偿|转账|收款|付款|签下合同|被没收|被扣押|资源.{0,8}(?:增加|减少|耗尽|归还))"),
     "information": re.compile(r"(?:查明|得知|获悉|发现了|终于发现|证实|确认了|揭露|揭穿|认出|看穿|识破|收到(?:消息|通知|报告)|获知|弄清(?:楚)?|真相大白)"),
     "relationship": re.compile(r"(?:开始信任|不再相信|重新信任|背叛了|原谅了|决裂|断绝关系|结成同盟|正式结盟|解除婚约|和好如初|关系(?:破裂|缓和|恶化|改善)|从此(?:反目|联手|分道扬镳))"),
-    "risk": re.compile(r"(?:身份暴露|行踪暴露|被发现了|被盯上|遭到追捕|被通缉|受了重伤|身受重伤|中枪|中毒|被绑架|被控制|警报解除|危机解除|成功脱险|逃过一劫|陷入(?:危险|绝境)|局势恶化|风险(?:升高|降低))")
+    "risk": re.compile(r"(?:身份暴露|行踪暴露|被发现了|被.{0,4}盯上|遭到追捕|被通缉|受了重伤|身受重伤|中枪|中毒|被绑架|被控制|警报解除|危机解除|成功脱险|逃过一劫|陷入(?:危险|绝境)|局势恶化|风险(?:升高|降低))")
 }
 TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+")
 STOP_TOKENS = {"一个","一些","这个","那个","自己","对方","他们","她们","我们","你们","然后","于是","因为","所以","但是","如果","已经","正在","还是","不是","没有","什么","怎么","可以","只是","而且","不过"}
@@ -178,6 +178,11 @@ def state_change_evidence(paras):
         for i, paragraph in enumerate(paras):
             match = pattern.search(paragraph)
             if match:
+                # Do not count intention, fear, negation, or hypothetical mention
+                # as an accomplished state transition.
+                prefix = paragraph[max(0, match.start() - 6):match.start()]
+                if re.search(r"(?:想|希望|打算|准备|试图|担心|害怕|避免|是否|可能|如何|怎样|未能|没有|并未)$", prefix):
+                    continue
                 hits.append({"paragraph":i + 1, "trigger":match.group(0), "quote":paragraph[:220]})
                 if len(hits) >= 3:
                     break

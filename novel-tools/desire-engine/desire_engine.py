@@ -7,7 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
 REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence", "goal_progress_before", "goal_progress_after", "pressure_before", "pressure_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
@@ -430,6 +430,20 @@ def audit(data, manuscript_text):
         if len(active) == 1 and end - start >= 4:
             findings.append({"level": "WARN", "code": "LOW_AGENCY_DENSITY", "ref": did,
                              "message": "欲望持续窗口较长，但只有一次行动登记"})
+        # Long inactive stretches inside an explicitly active desire window.
+        # Four missing chapters are a review threshold, not a requirement to act
+        # in every chapter. A desire with no actions is already handled above.
+        if active:
+            active_chapters = sorted({a["chapter"] for a in active
+                                      if type(a.get("chapter")) is int
+                                      and start <= a["chapter"] <= end})
+            boundaries = [start - 1] + active_chapters + [end + 1]
+            for left, right in zip(boundaries, boundaries[1:]):
+                gap_start, gap_end = left + 1, right - 1
+                if gap_end - gap_start + 1 >= 4:
+                    findings.append({"level": "WARN", "code": "DESIRE_GAP",
+                                     "ref": f"{did}:{gap_start}-{gap_end}",
+                                     "message": f"该欲望被标记为持续活动，但第 {gap_start}-{gap_end} 章连续没有登记行动；检查它是否从主线/场景中消失，或应调整活动窗口"})
         desc = [norm(a.get("action")) for a in active]
         if len(desc) >= 3 and len(set(desc)) == 1:
             findings.append({"level": "WARN", "code": "SAME_ACTION_LOOP", "ref": did,
@@ -479,7 +493,7 @@ def audit(data, manuscript_text):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.8.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.9.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

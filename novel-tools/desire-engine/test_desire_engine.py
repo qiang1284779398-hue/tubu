@@ -341,6 +341,26 @@ class DesireEngineTests(unittest.TestCase):
         self.assertTrue(any(x["code"] == "STRATEGY_CHAIN_BREAK" for x in report["findings"]))
 
 
+    def test_four_chapter_desire_gap_warned(self):
+        d = self.data()
+        d["desires"][0]["active_chapters"] = [1, 8]
+        codes = [x for x in audit(d, "主角把钥匙塞进袖口。")["findings"]
+                 if x["code"] == "DESIRE_GAP"]
+        self.assertTrue(any(x["ref"] == "D1:2-8" for x in codes))
+
+    def test_three_chapter_desire_gap_not_warned(self):
+        d = self.data()
+        d["desires"][0]["active_chapters"] = [1, 4]
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertNotIn("DESIRE_GAP", codes)
+
+    def test_desire_gap_ignores_actions_outside_active_window(self):
+        d = self.data()
+        d["desires"][0]["active_chapters"] = [3, 8]
+        codes = [x for x in audit(d, "主角把钥匙塞进袖口。")["findings"]
+                 if x["code"] == "DESIRE_GAP"]
+        self.assertTrue(any(x["ref"] == "D1:3-8" for x in codes))
+
     def test_action_loop_warns_only_when_action_result_and_aftermath_repeat(self):
         d = self.data()
         first = d["actions"][0]

@@ -7,7 +7,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
 REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence", "goal_progress_before", "goal_progress_after", "pressure_before", "pressure_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
@@ -279,26 +279,45 @@ def audit(data, manuscript_text):
             if not isinstance(reason, str) or not reason.strip():
                 findings.append({"level": "BLOCKER", "code": "STRATEGY_CHANGE_REASON_MISSING", "ref": ref, "message": "策略发生变化却没有说明触发原因"})
 
-    # Goal progress and primary-pressure evolution are coarse tracking indices.
+    # Goal progress and primary-pressure evidence must be independently anchored.
+    metric_evidence_seen = {}
     for a in data.get("actions", []):
         if not isinstance(a, dict):
             continue
         ref = a.get("id")
+        base_quotes = {
+            norm(a.get(key)) for key in (
+                "evidence_quote", "cost_evidence", "consequence_evidence",
+                "state_before_evidence", "state_after_evidence",
+                "strategy_change_evidence",
+            ) if norm(a.get(key))
+        }
+        local_metric_quotes = set()
         for before_key, after_key, evidence_key, label, code_prefix in (
             ("goal_progress_before", "goal_progress_after", "progress_evidence", "目标进度", "PROGRESS"),
             ("pressure_before", "pressure_after", "pressure_evidence", "主要阻力", "PRESSURE"),
         ):
             before, after = a.get(before_key), a.get(after_key)
-            if type(before) is not int or type(after) is not int:
+            if type(before) is not int or type(after) is not int or before == after:
                 continue
-            if before != after:
-                quote = norm(a.get(evidence_key))
-                if len(quote) < 8:
-                    findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_TOO_SHORT", "ref": ref,
-                                     "message": label + "发生变化，但正文证据过短或缺失"})
-                elif quote not in manuscript_norm:
-                    findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_NOT_FOUND", "ref": ref,
-                                     "message": label + "变化证据在正文中找不到"})
+            quote = norm(a.get(evidence_key))
+            if len(quote) < 12:
+                findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_TOO_SHORT", "ref": ref,
+                                 "message": label + "发生变化，但独立正文证据不足 12 个字符"})
+                continue
+            if quote not in manuscript_norm:
+                findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_NOT_FOUND", "ref": ref,
+                                 "message": label + "变化证据在正文中找不到"})
+                continue
+            if quote in base_quotes or quote in local_metric_quotes:
+                findings.append({"level": "BLOCKER", "code": code_prefix + "_EVIDENCE_NOT_INDEPENDENT", "ref": ref,
+                                 "message": label + "变化证据复用了本行动的行动/代价/状态/后果证据，或与另一项指标共用同一段引文"})
+            elif quote in metric_evidence_seen:
+                findings.append({"level": "WARN", "code": "METRIC_EVIDENCE_REUSED", "ref": ref,
+                                 "message": label + "变化复用了另一条指标证据：" + str(metric_evidence_seen[quote])})
+            else:
+                metric_evidence_seen[quote] = ref
+            local_metric_quotes.add(quote)
     for did, acts_for_chain in by_desire.items():
         ordered = [a for _, a in sorted(
             [(i, a) for i, a in enumerate(acts_for_chain) if type(a.get("chapter")) is int],

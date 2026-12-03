@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote")
+REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -100,6 +100,16 @@ def validate(data):
         quote = a.get("evidence_quote")
         if isinstance(quote, str) and len(norm(quote)) < 8:
             errors.append(f"actions[{i}].evidence_quote 去空白后至少需要 8 个字符，避免单词/短词碰瓷")
+        before, after = a.get("state_before"), a.get("state_after")
+        if not isinstance(before, dict) or not before:
+            errors.append(f"actions[{i}].state_before 必须是非空对象")
+        if not isinstance(after, dict) or not after:
+            errors.append(f"actions[{i}].state_after 必须是非空对象")
+        if isinstance(before, dict) and isinstance(after, dict) and before and after:
+            if set(before) != set(after):
+                errors.append(f"actions[{i}] state_before/state_after 的状态维度必须一致")
+            elif all(norm(before[k]) == norm(after[k]) for k in before):
+                errors.append(f"actions[{i}] 行动前后状态完全不变，不能登记为有效推进")
 
     if len(action_ids) != len(set(action_ids)):
         errors.append("行动 id 重复")
@@ -142,6 +152,27 @@ def audit(data, manuscript_text):
             findings.append({"level": "WARN", "code": "DUPLICATE_EVIDENCE", "ref": a.get("id"),
                              "message": "多个行动复用同一段证据"})
         used.add(q)
+
+    # Track state transitions per desire. The same tracked dimension must carry
+    # forward from one action's after-state into the next action's before-state.
+    for did, acts_for_chain in by_desire.items():
+        ordered = sorted(
+            [a for a in acts_for_chain if type(a.get("chapter")) is int],
+            key=lambda a: (a["chapter"], str(a.get("id", "")))
+        )
+        for previous, current in zip(ordered, ordered[1:]):
+            prev_after = previous.get("state_after")
+            curr_before = current.get("state_before")
+            if not isinstance(prev_after, dict) or not isinstance(curr_before, dict):
+                continue
+            shared = set(prev_after) & set(curr_before)
+            broken = [key for key in shared if norm(prev_after[key]) != norm(curr_before[key])]
+            if broken:
+                findings.append({
+                    "level": "WARN", "code": "STATE_CHAIN_BREAK",
+                    "ref": f"{previous.get('id')}->{current.get('id')}",
+                    "message": "同一欲望的连续行动状态接不上，需核实中间是否发生了未登记变化：" + "、".join(sorted(broken))
+                })
 
     for did, d in desires.items():
         acts = by_desire.get(did, [])
@@ -197,6 +228,7 @@ def audit(data, manuscript_text):
             "limits": ["不评价文笔、人物魅力、情绪强度或读者是否喜欢。",
                        "引文命中只证明登记内容出现在正文，不证明行动有戏剧价值。",
                        "8 字门槛只是过滤过短引文，不证明引文能代表完整行动。",
+                       "行动前后状态由创作者登记；程序只能检查字段变化与相邻状态衔接，不能证明变化真实或重要。",
                        "不替代 ULF 的事实、因果、知识、感知与连续性审计。",
                        "本报告不得单独作为发布通过或文学质量评分。"]}
 

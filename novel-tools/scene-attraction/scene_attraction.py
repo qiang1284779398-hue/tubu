@@ -2,11 +2,25 @@
 # -*- coding: utf-8 -*-
 """SAE v1.0: conservative, evidence-first scene attraction audit. Stdlib only."""
 from __future__ import annotations
-import argparse, json, re, hashlib
+import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
 from pathlib import Path
 
-VERSION = "1.2.0"
+JIEBA_AVAILABLE = False
+RAPIDFUZZ_AVAILABLE = False
+if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
+    try:
+        import jieba
+        JIEBA_AVAILABLE = True
+    except ImportError:
+        jieba = None
+    try:
+        from rapidfuzz import fuzz
+        RAPIDFUZZ_AVAILABLE = True
+    except ImportError:
+        fuzz = None
+
+VERSION = "1.3.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")

@@ -144,6 +144,17 @@ class SceneAttractionTests(unittest.TestCase):
         found = nonadjacent_repeat_candidates([first, middle, later])
         self.assertEqual(found, [])
 
+    def test_chinese_nonadjacent_pattern_detected_without_jieba(self):
+        body_a = ("古董市场卖家拒绝出示收据。青铜印章鉴定记录显示年代。"
+                  "买家提出交易条件，卖家拒绝报价。") * 4
+        body_b = ("古董市场商户拒绝提供收据。青铜印章鉴定记录确认年代。"
+                  "顾客提出交易条件，商户拒绝报价。") * 4
+        first = self._candidate_scene("CH001_SC001", body_a, chars=420)
+        middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
+        later = self._candidate_scene("CH001_SC003", body_b, chars=420)
+        found = nonadjacent_repeat_candidates([first, middle, later])
+        self.assertEqual(len(found), 1)
+
     def test_nonadjacent_repeat_ignores_short_scenes(self):
         first = self._candidate_scene("CH001_SC001", "antique market receipt bronze seal appraisal auction", chars=180)
         middle = self._candidate_scene("CH001_SC002", "unrelated short bridge scene", chars=120)

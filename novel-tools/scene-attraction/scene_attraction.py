@@ -242,20 +242,27 @@ def audit_text(text):
         chapters.append({"chapter_index":chapter_index,"title":title,"scene_count":len(scenes)})
         all_scenes.extend(scenes)
     repeat_warnings, exact_duplicates, role_runs = [], [], []
+    # Chapter-local document frequency downweights names and terms repeated everywhere.
+    token_sets = [set(tokenize(scene["_body_for_compare"])) for scene in all_scenes]
+    document_frequency = Counter(token for tokens in token_sets for token in tokens)
+    document_count = max(1, len(token_sets))
     # Adjacent text comparison is chapter-local: chapter endings must not bleed
     # into the next chapter's opening scene.
     for i in range(1,len(all_scenes)):
         a,b = all_scenes[i-1],all_scenes[i]
         if a["chapter_index"] != b["chapter_index"]:
             continue
-        ratio = overlap_ratio(a["_body_for_compare"],b["_body_for_compare"])
+        metrics = overlap_metrics(a["_body_for_compare"],b["_body_for_compare"],
+                                  document_frequency,document_count)
+        ratio = metrics["combined_similarity"]
         if a["fingerprint"] == b["fingerprint"]:
             exact_duplicates.append({"left":a["scene_id"],"right":b["scene_id"],"type":"EXACT_SCENE_DUPLICATE"})
             b["flags"].append("EXACT_SCENE_DUPLICATE")
             b["status"] = "WARN"
-        elif ratio >= 0.42:
+        elif min(a["characters"],b["characters"]) >= 220 and ratio >= 0.52:
             repeat_warnings.append({"left":a["scene_id"],"right":b["scene_id"],
-                                    "token_overlap":round(ratio,3),"status":"REVIEW"})
+                                    "token_overlap":round(ratio,3),"similarity_metrics":metrics,
+                                    "status":"REVIEW"})
             b["flags"].append("ADJACENT_SCENE_TEXT_OVERLAP")
             if b["status"] == "PASS": b["status"] = "REVIEW"
     # Same-role runs are also chapter-local; each chapter starts a fresh run.

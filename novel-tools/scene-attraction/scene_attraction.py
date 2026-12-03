@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.0: conservative, evidence-first scene attraction audit. Stdlib only."""
+"""SAE v1.4: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -435,7 +435,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.3 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.4 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

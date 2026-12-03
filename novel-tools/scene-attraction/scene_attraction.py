@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -216,7 +216,8 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
             "decision":evidence(paras,DECISION_RE), "result":evidence(paras,RESULT_RE),
             "emotion":evidence(paras,EMOTION_RE), "information":evidence(paras,INFO_RE),
             "relationship":evidence(paras,RELATION_RE), "payoff":evidence(paras,PAYOFF_RE)},
-        "fingerprint":fingerprint(body), "excerpt":body[:360]}
+        "fingerprint":fingerprint(body), "excerpt":body[:360],
+        "_body_for_compare":body}
 
 def overlap_metrics(a, b, document_frequency=None, document_count=0):
     ta, tb = tokenize(a), tokenize(b)
@@ -245,15 +246,69 @@ def overlap_ratio(a, b):
     """Backward-compatible similarity scalar."""
     return overlap_metrics(a, b)["combined_similarity"]
 
+def nonadjacent_repeat_candidates(chapter_scenes, document_frequency=None,
+                                  document_count=0, min_gap=2, max_gap=5,
+                                  min_chars=260, threshold=0.46):
+    """Find possible repeated scene patterns separated by intervening scenes.
+
+    This is a conservative lexical/structural candidate detector, not semantic
+    proof. A candidate needs meaningful text overlap plus a shared role/value
+    signal; recurring names alone are not sufficient evidence.
+    """
+    candidates = []
+    for i, left in enumerate(chapter_scenes):
+        for j in range(i + min_gap, min(len(chapter_scenes), i + max_gap + 1)):
+            right = chapter_scenes[j]
+            if min(left["characters"], right["characters"]) < min_chars:
+                continue
+            metrics = overlap_metrics(left["_body_for_compare"], right["_body_for_compare"],
+                                      document_frequency, document_count)
+            shared_roles = sorted(set(left.get("role_candidates", [])) &
+                                  set(right.get("role_candidates", [])))
+            shared_values = sorted(set(left.get("value_candidates", [])) &
+                                   set(right.get("value_candidates", [])))
+            structural_match = bool(shared_roles) or len(shared_values) >= 2
+            if metrics["combined_similarity"] < threshold or not structural_match:
+                continue
+            if metrics["weighted_jaccard"] < 0.34 and metrics["sequence_similarity"] < 0.58:
+                continue
+            ta = set(tokenize(left["_body_for_compare"]))
+            tb = set(tokenize(right["_body_for_compare"]))
+            shared_terms = sorted(ta & tb, key=lambda t: (
+                -(1.0 + math.log((document_count + 1) /
+                                 ((document_frequency or {}).get(t, 0) + 1))), t))
+            candidates.append({
+                "left":left["scene_id"], "right":right["scene_id"],
+                "intervening_scenes":j-i-1,
+                "similarity":metrics["combined_similarity"],
+                "similarity_metrics":metrics,
+                "shared_role_candidates":shared_roles,
+                "shared_value_candidates":shared_values,
+                "shared_terms":shared_terms[:8],
+                "evidence":{
+                    "left_excerpt":left.get("excerpt", ""),
+                    "right_excerpt":right.get("excerpt", "")
+                },
+                "status":"REVIEW",
+                "interpretation":"possible_nonadjacent_scene_pattern_repeat"
+            })
+    candidates.sort(key=lambda x: (-x["similarity"], x["left"], x["right"]))
+    kept, per_right = [], Counter()
+    for item in candidates:
+        if per_right[item["right"]] >= 2:
+            continue
+        kept.append(item)
+        per_right[item["right"]] += 1
+    return kept
+
 def audit_text(text):
     all_scenes, chapters = [], []
     for chapter_index, (title, body) in enumerate(split_chapters(text), 1):
         scenes = [scene_audit(title, chapter_index, i+1, p, boundary)
                   for i, (p, boundary) in enumerate(split_scenes_detailed(body))]
-        for s in scenes: s["_body_for_compare"] = s["excerpt"]
         chapters.append({"chapter_index":chapter_index,"title":title,"scene_count":len(scenes)})
         all_scenes.extend(scenes)
-    repeat_warnings, exact_duplicates, role_runs = [], [], []
+    repeat_warnings, nonadjacent_repeat_warnings, exact_duplicates, role_runs = [], [], [], []
     # Chapter-local document frequency downweights names and terms repeated everywhere.
     token_sets = [set(tokenize(scene["_body_for_compare"])) for scene in all_scenes]
     document_frequency = Counter(token for tokens in token_sets for token in tokens)
@@ -277,6 +332,22 @@ def audit_text(text):
                                     "status":"REVIEW"})
             b["flags"].append("ADJACENT_SCENE_TEXT_OVERLAP")
             if b["status"] == "PASS": b["status"] = "REVIEW"
+    # Non-adjacent pattern checks stay within chapters and skip the immediate
+    # neighbor (already handled above). A distance of 2-5 scenes is examined.
+    by_chapter = {}
+    for scene in all_scenes:
+        by_chapter.setdefault(scene["chapter_index"], []).append(scene)
+    for chapter_index, chapter_scenes in by_chapter.items():
+        found = nonadjacent_repeat_candidates(chapter_scenes, document_frequency,
+                                              document_count)
+        nonadjacent_repeat_warnings.extend(found)
+        scene_by_id = {x["scene_id"]:x for x in chapter_scenes}
+        for item in found:
+            later = scene_by_id[item["right"]]
+            if "NONADJACENT_SCENE_PATTERN_REPEAT" not in later["flags"]:
+                later["flags"].append("NONADJACENT_SCENE_PATTERN_REPEAT")
+            if later["status"] == "PASS":
+                later["status"] = "REVIEW"
     # Same-role runs are also chapter-local; each chapter starts a fresh run.
     by_chapter = {}
     for scene in all_scenes:
@@ -303,9 +374,12 @@ def audit_text(text):
         "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
         "analysis_backend":backend_info(),
         "summary":{"chapters":len(chapters),"scenes":len(all_scenes),"status_counts":dict(counts),
-                   "repeat_warnings":len(repeat_warnings),"exact_duplicates":len(exact_duplicates),
+                   "repeat_warnings":len(repeat_warnings),
+                   "nonadjacent_repeat_warnings":len(nonadjacent_repeat_warnings),
+                   "exact_duplicates":len(exact_duplicates),
                    "same_role_runs":len(role_runs)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
+        "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -322,7 +396,7 @@ def markdown_report(report):
         f"- 分析后端：分词={report.get('analysis_backend',{}).get('tokenizer')}；相似度={report.get('analysis_backend',{}).get('fuzzy_matcher')}；专有词典={report.get('analysis_backend',{}).get('user_dictionary_loaded',False)}",
         f"- 章节：{s['chapters']}；场景：{s['scenes']}",
         f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
-        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
+        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
         "> 本报告是正文结构筛查，不是文学评分。", ""
     ]
     for x in report["scenes"]:
@@ -339,6 +413,18 @@ def markdown_report(report):
         for kind, items in x["evidence"].items():
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))
+        lines.append("")
+    if report.get("nonadjacent_repeat_warnings"):
+        lines += ["## 非相邻场景重复候选（仅供复核）", ""]
+        for item in report["nonadjacent_repeat_warnings"]:
+            lines.append(
+                f"- {item['left']} ↔ {item['right']}；中间隔 {item['intervening_scenes']} 场；"
+                f"相似度 {item['similarity']}；共同功能={', '.join(item['shared_role_candidates']) or '无'}；"
+                f"共同价值信号={', '.join(item['shared_value_candidates']) or '无'}"
+            )
+            lines.append(f"  - 共同词项：{', '.join(item['shared_terms']) or '无'}")
+            lines.append("  - 左场景：" + item["evidence"]["left_excerpt"].replace("\n", " "))
+            lines.append("  - 右场景：" + item["evidence"]["right_excerpt"].replace("\n", " "))
         lines.append("")
     if report.get("same_role_runs"):
         lines += ["## 连续同类场景候选", ""]

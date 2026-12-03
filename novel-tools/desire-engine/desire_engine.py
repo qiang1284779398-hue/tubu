@@ -1,117 +1,237 @@
 #!/usr/bin/env python3
 """Desire Engine v1: structural pressure audit. Python standard library only."""
-import argparse, json, re, sys
+import argparse
+import json
+import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
 REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote")
+TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
+
 
 def load(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
-def norm(s):
-    return re.sub(r"\s+", "", str(s or "")).casefold()
+
+def norm(value):
+    return re.sub(r"\\s+", "", str(value or "")).casefold()
+
 
 def validate(data):
     errors = []
     if not isinstance(data, dict):
         return ["根节点必须是对象"]
-    for key in ("manuscript", "characters", "desires", "actions", "conflicts"):
-        if key not in data: errors.append("缺少顶层字段：" + key)
-    for i, d in enumerate(data.get("desires", [])):
+
+    if not isinstance(data.get("manuscript"), str) or not data["manuscript"].strip():
+        errors.append("manuscript 必须是非空正文文件路径字符串")
+
+    for key in TOP_ARRAYS:
+        if key not in data:
+            errors.append("缺少顶层字段：" + key)
+        elif not isinstance(data[key], list):
+            errors.append(key + " 必须是数组")
+
+    # Stop here when container types are unsafe to inspect.
+    if any(key not in data or not isinstance(data.get(key), list) for key in TOP_ARRAYS):
+        return errors
+
+    if not data["characters"]:
+        errors.append("characters 不能为空：至少登记一个主要人物")
+    if not data["desires"]:
+        errors.append("desires 不能为空：至少登记一条人物欲望")
+
+    character_names = []
+    for i, ch in enumerate(data["characters"]):
+        if not isinstance(ch, dict) or not isinstance(ch.get("name"), str) or not ch["name"].strip():
+            errors.append(f"characters[{i}] 必须是包含非空 name 的对象")
+        else:
+            character_names.append(ch["name"].strip())
+    if len(character_names) != len(set(character_names)):
+        errors.append("人物 name 重复")
+    known_characters = set(character_names)
+
+    desire_ids = []
+    for i, d in enumerate(data["desires"]):
         if not isinstance(d, dict):
-            errors.append(f"desires[{i}] 必须是对象"); continue
+            errors.append(f"desires[{i}] 必须是对象")
+            continue
         for k in REQ_D:
-            if not d.get(k): errors.append(f"desires[{i}] 缺少 {k}")
-        span = d.get("active_chapters", [])
-        if span and (not isinstance(span, list) or len(span) != 2 or not all(isinstance(x, int) for x in span) or span[0] < 1 or span[1] < span[0]):
-            errors.append(f"desires[{i}].active_chapters 必须是 [起章,止章]")
-    for i, a in enumerate(data.get("actions", [])):
+            if k not in d or d[k] is None or d[k] == "" or d[k] == []:
+                errors.append(f"desires[{i}] 缺少 {k}")
+        for k in ("id", "character", "want", "stakes", "cost", "strategy"):
+            if k in d and (not isinstance(d[k], str) or not d[k].strip()):
+                errors.append(f"desires[{i}].{k} 必须是非空字符串")
+        if isinstance(d.get("id"), str) and d["id"].strip():
+            desire_ids.append(d["id"])
+        if isinstance(d.get("character"), str) and d["character"] not in known_characters:
+            errors.append(f"desires[{i}].character 未登记在 characters 中")
+        span = d.get("active_chapters")
+        if (not isinstance(span, list) or len(span) != 2
+                or any(type(x) is not int for x in span)
+                or span[0] < 1 or span[1] < span[0]):
+            errors.append(f"desires[{i}].active_chapters 必须是 [起章,止章] 两个正整数")
+
+    if len(desire_ids) != len(set(desire_ids)):
+        errors.append("欲望 id 重复")
+
+    known_desires = set(desire_ids)
+    action_ids = []
+    for i, a in enumerate(data["actions"]):
         if not isinstance(a, dict):
-            errors.append(f"actions[{i}] 必须是对象"); continue
+            errors.append(f"actions[{i}] 必须是对象")
+            continue
         for k in REQ_A:
-            if not a.get(k): errors.append(f"actions[{i}] 缺少 {k}")
-        if a.get("chapter") and (not isinstance(a["chapter"], int) or a["chapter"] < 1):
-            errors.append(f"actions[{i}].chapter 必须是正整数")
-    ids = [d.get("id") for d in data.get("desires", []) if isinstance(d, dict)]
-    if len(ids) != len(set(ids)): errors.append("欲望 id 重复")
-    known = set(ids)
-    for a in data.get("actions", []):
-        if isinstance(a, dict) and a.get("desire_id") not in known:
+            if k not in a or a[k] is None or a[k] == "":
+                errors.append(f"actions[{i}] 缺少 {k}")
+        for k in ("id", "desire_id", "action", "immediate_result", "evidence_quote"):
+            if k in a and (not isinstance(a[k], str) or not a[k].strip()):
+                errors.append(f"actions[{i}].{k} 必须是非空字符串")
+        if isinstance(a.get("id"), str) and a["id"].strip():
+            action_ids.append(a["id"])
+        if a.get("desire_id") not in known_desires:
             errors.append(f"行动 {a.get('id')} 引用了不存在的 desire_id")
+        chapter = a.get("chapter")
+        if type(chapter) is not int or chapter < 1:
+            errors.append(f"actions[{i}].chapter 必须是正整数（不接受布尔值）")
+        quote = a.get("evidence_quote")
+        if isinstance(quote, str) and len(norm(quote)) < 8:
+            errors.append(f"actions[{i}].evidence_quote 去空白后至少需要 8 个字符，避免单词/短词碰瓷")
+
+    if len(action_ids) != len(set(action_ids)):
+        errors.append("行动 id 重复")
+
+    for i, c in enumerate(data["conflicts"]):
+        if not isinstance(c, dict):
+            errors.append(f"conflicts[{i}] 必须是对象")
+            continue
+        for key in ("desire_a", "desire_b"):
+            if c.get(key) not in known_desires:
+                errors.append(f"conflicts[{i}].{key} 引用了不存在的欲望")
+        for key in ("collision", "consequence"):
+            if not isinstance(c.get(key), str) or not c[key].strip():
+                errors.append(f"conflicts[{i}].{key} 必须是非空字符串")
+
     return errors
 
+
 def audit(data, manuscript_text):
-    findings, desires = [], {d["id"]: d for d in data.get("desires", []) if isinstance(d, dict) and d.get("id")}
+    findings = []
+    desires = {d["id"]: d for d in data.get("desires", []) if isinstance(d, dict) and d.get("id")}
     by_desire = defaultdict(list)
     for a in data.get("actions", []):
-        if isinstance(a, dict) and a.get("desire_id") in desires: by_desire[a["desire_id"]].append(a)
+        if isinstance(a, dict) and a.get("desire_id") in desires:
+            by_desire[a["desire_id"]].append(a)
+
+    manuscript_norm = norm(manuscript_text)
     used = set()
     for a in data.get("actions", []):
-        if not isinstance(a, dict): continue
+        if not isinstance(a, dict):
+            continue
         q = norm(a.get("evidence_quote"))
-        if not q or q not in norm(manuscript_text):
-            findings.append({"level":"BLOCKER","code":"EVIDENCE_NOT_FOUND","ref":a.get("id"),"message":"行动证据引文在正文中找不到，不能计入欲望驱动"})
+        if len(q) < 8:
+            findings.append({"level": "BLOCKER", "code": "EVIDENCE_TOO_SHORT", "ref": a.get("id"),
+                             "message": "证据引文过短，不能作为行动发生的有效定位证据"})
+        elif q not in manuscript_norm:
+            findings.append({"level": "BLOCKER", "code": "EVIDENCE_NOT_FOUND", "ref": a.get("id"),
+                             "message": "行动证据引文在正文中找不到，不能计入欲望驱动"})
         elif q in used:
-            findings.append({"level":"WARN","code":"DUPLICATE_EVIDENCE","ref":a.get("id"),"message":"多个行动复用同一段证据"})
+            findings.append({"level": "WARN", "code": "DUPLICATE_EVIDENCE", "ref": a.get("id"),
+                             "message": "多个行动复用同一段证据"})
         used.add(q)
+
     for did, d in desires.items():
         acts = by_desire.get(did, [])
-        start, end = d.get("active_chapters", [1, 10**9])
-        active = [a for a in acts if isinstance(a.get("chapter"), int) and start <= a["chapter"] <= end]
+        span = d.get("active_chapters", [1, 10**9])
+        if not isinstance(span, list) or len(span) != 2:
+            continue
+        start, end = span
+        active = [a for a in acts if type(a.get("chapter")) is int and start <= a["chapter"] <= end]
         if not active:
-            findings.append({"level":"BLOCKER","code":"DESIRE_WITHOUT_AGENCY","ref":did,"message":f"{d.get('character')} 的欲望在第 {start}-{end} 章没有主动行动"})
-        if len(active) == 1 and end-start >= 4:
-            findings.append({"level":"WARN","code":"LOW_AGENCY_DENSITY","ref":did,"message":"欲望持续窗口较长，但只有一次行动登记"})
+            findings.append({"level": "BLOCKER", "code": "DESIRE_WITHOUT_AGENCY", "ref": did,
+                             "message": f"{d.get('character')} 的欲望在第 {start}-{end} 章没有主动行动"})
+        if len(active) == 1 and end - start >= 4:
+            findings.append({"level": "WARN", "code": "LOW_AGENCY_DENSITY", "ref": did,
+                             "message": "欲望持续窗口较长，但只有一次行动登记"})
         desc = [norm(a.get("action")) for a in active]
         if len(desc) >= 3 and len(set(desc)) == 1:
-            findings.append({"level":"WARN","code":"SAME_ACTION_LOOP","ref":did,"message":"行动描述重复，检查人物是否原地打转"})
+            findings.append({"level": "WARN", "code": "SAME_ACTION_LOOP", "ref": did,
+                             "message": "行动描述重复，检查人物是否原地打转"})
         for a in active:
             if not a.get("immediate_result"):
-                findings.append({"level":"WARN","code":"ACTION_WITHOUT_RESULT","ref":a.get("id"),"message":"行动没有登记即时结果"})
+                findings.append({"level": "WARN", "code": "ACTION_WITHOUT_RESULT", "ref": a.get("id"),
+                                 "message": "行动没有登记即时结果"})
+
     for i, c in enumerate(data.get("conflicts", [])):
-        if not isinstance(c, dict): continue
+        if not isinstance(c, dict):
+            continue
         left, right = desires.get(c.get("desire_a")), desires.get(c.get("desire_b"))
         if not left or not right:
-            findings.append({"level":"BLOCKER","code":"CONFLICT_DANGLING","ref":str(i),"message":"冲突边引用了不存在的欲望"}); continue
+            findings.append({"level": "BLOCKER", "code": "CONFLICT_DANGLING", "ref": str(i),
+                             "message": "冲突边引用了不存在的欲望"})
+            continue
         if left.get("character") == right.get("character"):
-            findings.append({"level":"WARN","code":"SELF_CONFLICT_EDGE","ref":str(i),"message":"同一人物的内在两难需明确标注"})
+            findings.append({"level": "WARN", "code": "SELF_CONFLICT_EDGE", "ref": str(i),
+                             "message": "同一人物的内在两难需明确标注"})
         if norm(left.get("want")) == norm(right.get("want")) and norm(left.get("stakes")) == norm(right.get("stakes")):
-            findings.append({"level":"WARN","code":"FAKE_CONFLICT","ref":str(i),"message":"冲突双方欲望与利害完全相同，可能只是表面争执"})
-        if not c.get("collision") or not c.get("consequence"):
-            findings.append({"level":"WARN","code":"CONFLICT_NO_COLLISION","ref":str(i),"message":"缺少具体碰撞动作或后果"})
-    active_chars = {desires[a["desire_id"]]["character"] for a in data.get("actions", []) if isinstance(a, dict) and a.get("desire_id") in desires}
+            findings.append({"level": "WARN", "code": "FAKE_CONFLICT", "ref": str(i),
+                             "message": "冲突双方欲望与利害完全相同，可能只是表面争执"})
+
+    active_chars = {desires[a["desire_id"]]["character"] for a in data.get("actions", [])
+                    if isinstance(a, dict) and a.get("desire_id") in desires}
     for ch in data.get("characters", []):
         name = ch.get("name") if isinstance(ch, dict) else str(ch)
         if name and name not in active_chars:
-            findings.append({"level":"WARN","code":"PASSENGER_CHARACTER","ref":name,"message":"人物没有已登记的主动欲望行动"})
+            findings.append({"level": "WARN", "code": "PASSENGER_CHARACTER", "ref": name,
+                             "message": "人物没有已登记的主动欲望行动"})
+
     counts = defaultdict(int)
-    for f in findings: counts[f["level"]] += 1
-    return {"engine":"desire-engine","version":VERSION,"status":"STRUCTURAL_AUDIT_ONLY",
-        "summary":{"blockers":counts["BLOCKER"],"warnings":counts["WARN"],"findings":len(findings)},
-        "findings":findings,"limits":["不评价文笔、人物魅力、情绪强度或读者是否喜欢。",
-        "引文命中只证明登记内容出现在正文，不证明行动有戏剧价值。",
-        "不替代 ULF 的事实、因果、知识、感知与连续性审计。",
-        "本报告不得单独作为发布通过或文学质量评分。"]}
+    for f in findings:
+        counts[f["level"]] += 1
+    return {"engine": "desire-engine", "version": VERSION, "status": "STRUCTURAL_AUDIT_ONLY",
+            "summary": {"blockers": counts["BLOCKER"], "warnings": counts["WARN"], "findings": len(findings)},
+            "findings": findings,
+            "limits": ["不评价文笔、人物魅力、情绪强度或读者是否喜欢。",
+                       "引文命中只证明登记内容出现在正文，不证明行动有戏剧价值。",
+                       "8 字门槛只是过滤过短引文，不证明引文能代表完整行动。",
+                       "不替代 ULF 的事实、因果、知识、感知与连续性审计。",
+                       "本报告不得单独作为发布通过或文学质量评分。"]}
+
 
 def main():
-    p=argparse.ArgumentParser(description="Desire Engine v1")
-    s=p.add_subparsers(dest="cmd",required=True)
-    v=s.add_parser("validate"); v.add_argument("input")
-    a=s.add_parser("audit"); a.add_argument("input"); a.add_argument("--manuscript"); a.add_argument("--out")
-    n=p.parse_args()
+    p = argparse.ArgumentParser(description="Desire Engine v1")
+    s = p.add_subparsers(dest="cmd", required=True)
+    v = s.add_parser("validate")
+    v.add_argument("input")
+    a = s.add_parser("audit")
+    a.add_argument("input")
+    a.add_argument("--manuscript")
+    a.add_argument("--out")
+    n = p.parse_args()
     try:
-        d=load(n.input); errors=validate(d)
+        d = load(n.input)
+        errors = validate(d)
         if errors:
-            print(json.dumps({"valid":False,"errors":errors},ensure_ascii=False,indent=2)); return 2
-        if n.cmd=="validate": print("VALID"); return 0
-        manuscript=Path(n.manuscript or d.get("manuscript","")).read_text(encoding="utf-8")
-        report=audit(d,manuscript); out=json.dumps(report,ensure_ascii=False,indent=2)
-        if n.out: Path(n.out).write_text(out,encoding="utf-8")
-        print(out); return 0
+            print(json.dumps({"valid": False, "errors": errors}, ensure_ascii=False, indent=2))
+            return 2
+        if n.cmd == "validate":
+            print("VALID")
+            return 0
+        manuscript_path = n.manuscript or d["manuscript"]
+        manuscript = Path(manuscript_path).read_text(encoding="utf-8")
+        report = audit(d, manuscript)
+        out = json.dumps(report, ensure_ascii=False, indent=2)
+        if n.out:
+            Path(n.out).write_text(out, encoding="utf-8")
+        print(out)
+        return 0
     except Exception as e:
-        print("ERROR: "+str(e),file=sys.stderr); return 2
+        print("ERROR: " + str(e), file=sys.stderr)
+        return 2
 
-if __name__=="__main__": raise SystemExit(main())
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -92,7 +92,7 @@ def validate(data):
                 errors.append(f"actions[{i}].{k} 必须是非空字符串")
         if isinstance(a.get("id"), str) and a["id"].strip():
             action_ids.append(a["id"])
-        if a.get("desire_id") not in known_desires:
+        if not isinstance(a.get("desire_id"), str) or a.get("desire_id") not in known_desires:
             errors.append(f"行动 {a.get('id')} 引用了不存在的 desire_id")
         chapter = a.get("chapter")
         if type(chapter) is not int or chapter < 1:
@@ -109,7 +109,7 @@ def validate(data):
             errors.append(f"conflicts[{i}] 必须是对象")
             continue
         for key in ("desire_a", "desire_b"):
-            if c.get(key) not in known_desires:
+            if not isinstance(c.get(key), str) or c.get(key) not in known_desires:
                 errors.append(f"conflicts[{i}].{key} 引用了不存在的欲望")
         for key in ("collision", "consequence"):
             if not isinstance(c.get(key), str) or not c[key].strip():

@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -191,6 +191,43 @@ def state_change_evidence(paras):
     return found
 
 
+
+def scene_progression_evidence(paras):
+    """Trace observable within-scene action -> later result/change evidence.
+
+    This is a scene-level reading-value trace only. It does not infer character
+    desire, motivation, causality, or links between separate scenes.
+    """
+    actions = evidence(paras, ACTION_RE, limit=3)
+    outcomes = evidence(paras, RESULT_RE, limit=3)
+    payoffs = evidence(paras, PAYOFF_RE, limit=3)
+    changes = []
+    for dimension, hits in state_change_evidence(paras).items():
+        for hit in hits:
+            changes.append({**hit, "dimension": dimension})
+    changes.sort(key=lambda item: (item["paragraph"], item["dimension"]))
+    action = actions[0] if actions else None
+    later_outcomes = ([x for x in outcomes + payoffs
+                       if action and x["paragraph"] > action["paragraph"]])
+    later_changes = ([x for x in changes
+                      if action and x["paragraph"] > action["paragraph"]])
+    first_outcome = min(later_outcomes, key=lambda x: x["paragraph"]) if later_outcomes else None
+    # A follow-up change must occur in a paragraph after the detected outcome.
+    followup_changes = ([x for x in changes
+                         if first_outcome and x["paragraph"] > first_outcome["paragraph"]])
+    return {
+        "scope": "single_scene_only",
+        "interpretation": "ordered_textual_evidence_not_proven_causality",
+        "action_evidence": actions,
+        "later_outcome_evidence": later_outcomes[:3],
+        "later_state_change_evidence": later_changes[:3],
+        "first_outcome": first_outcome,
+        "followup_state_change_evidence": followup_changes[:3],
+        "ordered_action_then_outcome": bool(action and first_outcome),
+        "ordered_outcome_then_followup_change": bool(first_outcome and followup_changes),
+        "terminal_state_change_dimensions": sorted({x["dimension"] for x in changes})
+    }
+
 def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     confidence = boundary["confidence"]
     body = "\n\n".join(paras)
@@ -229,6 +266,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
            "late_change_signal_detected":late_result, "signal_concentration":round(concentration,3),
            "interpretation":"heuristic_positions_only"}
     state_changes = state_change_evidence(paras)
+    progression = scene_progression_evidence(paras)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -254,7 +292,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "arc_signals":arc, "counts":counts,
+        "state_change_dimensions":sorted(state_changes), "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -482,7 +520,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.5 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.6 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

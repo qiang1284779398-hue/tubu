@@ -1,0 +1,13 @@
+{
+  "manuscript": "正文.txt",
+  "characters": [{"name":"主角"},{"name":"对手"}],
+  "desires": [
+    {"id":"D1","character":"主角","want":"拿到原始账册证明清白","stakes":"失去自由并连累家人","cost":"暴露自己隐瞒的交易","strategy":"取得仓库钥匙后逼对方公开核账","active_chapters":[1,8]},
+    {"id":"D2","character":"对手","want":"销毁账册保住职位","stakes":"罪行曝光并失去权力","cost":"牺牲一名盟友","strategy":"调走守卫并制造替罪羊","active_chapters":[1,8]}
+  ],
+  "actions": [
+    {"id":"A1","desire_id":"D1","chapter":1,"action":"主角潜入仓库取钥匙","immediate_result":"钥匙到手，但守卫发现门锁被动过","evidence_quote":"主角把钥匙塞进袖口"},
+    {"id":"A2","desire_id":"D2","chapter":2,"action":"对手调走仓库守卫","immediate_result":"仓库出现空档，同时引起副手怀疑","evidence_quote":"他命令守卫全部去东门集合"}
+  ],
+  "conflicts":[{"desire_a":"D1","desire_b":"D2","collision":"双方争夺仓库账册控制权","consequence":"失窃事件迫使双方提前摊牌"}]
+}

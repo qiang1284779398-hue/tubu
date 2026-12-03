@@ -127,3 +127,20 @@ python3 desire_engine.py audit desire-project.json --manuscript 正文.txt --out
 这不是要求人物每章都行动。1–3 章的空档不报警；如果人物此阶段本来不活跃，应缩短/拆分该欲望的活动窗口，而不是为了过检查硬塞行动。活动窗口内完全没有行动仍由既有 `DESIRE_WITHOUT_AGENCY` 处理。
 
 **边界：** 本项只证明欲望线在登记层面长时间没有行动锚点，不证明这些章节没有精彩场景，也不能判断场景的信息、情绪、关系或阅读价值。它不读取章节字数或关键词来冒充文学理解，不要求用解释文填账。后续真正的场景质量判断仍需正文盲测；本工具不生成文学质量分数。
+
+
+## Reader-pull benchmark v0.1.0（盲读评分统计，不是自动文学评分）
+
+单独运行，不调用模型/API，不依赖第三方库：
+
+```bash
+python reader_benchmark.py ratings.csv --key condition-key.csv --json-out report.json --md-out report.md
+```
+
+先把样本随机改成盲编号（例如 Q4、R9），评审只拿到盲编号正文和评分表；评审提交并锁定 `ratings.csv` 后，才使用单独保存的 `condition-key.csv` 解盲。不要把版本名、作者、系统版本或 A/B 标签暴露给评审。
+
+评分 CSV 必须包含：`blind_id,rater_id,continue_score,desire_clarity,scene_momentum,payoff,emotion,character_interest,repeat_drag,evidence`。七个分数均为 1–10；每条评分必须写一条具体阅读证据。条件映射 CSV 包含 `blind_id,condition,pair_id`；同一 `pair_id` 是同题材/同任务的配对样本。同一评审不能重复评同一盲编号。
+
+输出各条件均值/中位数、读者与样本数，以及同一评审对配对样本的胜/平/负和均值差。统计仅为描述性结果，不做显著性检验，不自动宣称哪个系统更好。建议至少 3 名独立评审；正式比较尽量 5 名以上，样本要跨题材、随机顺序，且保留未参与调参的最终盲测集。
+
+**硬边界：** 此工具不读取正文、不自动判断好看；它只整理真实读者盲评。不要把 Desire Engine 的字段分数当作读者分数，也不要用同一批盲测样本反复调参后再称为独立验证。

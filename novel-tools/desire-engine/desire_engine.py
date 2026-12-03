@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
+REQ_A = ("id", "desire_id", "chapter", "action", "choice_made", "cost_paid", "cost_evidence", "strategy_before", "strategy_after", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -106,6 +106,17 @@ def validate(data):
                 errors.append(f"actions[{i}].{evidence_key} 必须是非空正文引文")
             elif len(norm(evidence)) < 8:
                 errors.append(f"actions[{i}].{evidence_key} 去空白后至少需要 8 个字符")
+        strategy_before, strategy_after = a.get("strategy_before"), a.get("strategy_after")
+        if not isinstance(strategy_before, str) or not strategy_before.strip():
+            errors.append(f"actions[{i}].strategy_before 必须是非空字符串")
+        if not isinstance(strategy_after, str) or not strategy_after.strip():
+            errors.append(f"actions[{i}].strategy_after 必须是非空字符串")
+        if isinstance(strategy_before, str) and isinstance(strategy_after, str) and strategy_before.strip() != strategy_after.strip():
+            for field in ("strategy_change_reason", "strategy_change_evidence"):
+                if not isinstance(a.get(field), str) or not a[field].strip():
+                    errors.append(f"actions[{i}] 策略发生变化时必须填写 {field}")
+            if isinstance(a.get("strategy_change_evidence"), str) and len(norm(a["strategy_change_evidence"])) < 8:
+                errors.append(f"actions[{i}].strategy_change_evidence 去空白后至少需要 8 个字符")
         consequence = a.get("dramatic_consequence")
         if not isinstance(consequence, str) or not consequence.strip():
             errors.append(f"actions[{i}].dramatic_consequence 必须说明行动造成的持续剧情变化")
@@ -243,6 +254,27 @@ def audit(data, manuscript_text):
             findings.append({"level": "WARN", "code": "CONSEQUENCE_EQUALS_RESULT", "ref": ref,
                              "message": "持续剧情后果与即时结果完全相同；检查是否只登记了动作结果，没有登记后续局势变化"})
 
+    # Strategy continuity: a changed strategy needs an anchored trigger; consecutive actions must connect.
+    used_strategy_quotes = {}
+    for a in data.get("actions", []):
+        if not isinstance(a, dict):
+            continue
+        before, after = a.get("strategy_before"), a.get("strategy_after")
+        if isinstance(before, str) and isinstance(after, str) and before.strip() != after.strip():
+            reason = a.get("strategy_change_reason", "")
+            quote = norm(a.get("strategy_change_evidence"))
+            ref = a.get("id")
+            if len(quote) < 8:
+                findings.append({"level": "BLOCKER", "code": "STRATEGY_CHANGE_EVIDENCE_TOO_SHORT", "ref": ref, "message": "策略变化缺少足够长的正文触发证据"})
+            elif quote not in manuscript_norm:
+                findings.append({"level": "BLOCKER", "code": "STRATEGY_CHANGE_EVIDENCE_NOT_FOUND", "ref": ref, "message": "策略变化触发证据在正文中找不到"})
+            elif quote in used_strategy_quotes:
+                findings.append({"level": "WARN", "code": "STRATEGY_CHANGE_EVIDENCE_REUSED", "ref": ref, "message": "多次策略变化复用了同一段证据"})
+            else:
+                used_strategy_quotes[quote] = ref
+            if not isinstance(reason, str) or not reason.strip():
+                findings.append({"level": "BLOCKER", "code": "STRATEGY_CHANGE_REASON_MISSING", "ref": ref, "message": "策略发生变化却没有说明触发原因"})
+
     # Track state transitions per desire. The same tracked dimension must carry
     # forward from one action's after-state into the next action's before-state.
     for did, acts_for_chain in by_desire.items():
@@ -254,6 +286,10 @@ def audit(data, manuscript_text):
             )
         ]
         for previous, current in zip(ordered, ordered[1:]):
+            prev_strategy = previous.get("strategy_after")
+            curr_strategy = current.get("strategy_before")
+            if isinstance(prev_strategy, str) and isinstance(curr_strategy, str) and prev_strategy.strip() != curr_strategy.strip():
+                findings.append({"level": "WARN", "code": "STRATEGY_CHAIN_BREAK", "ref": f"{previous.get('id')}->{current.get('id')}", "message": "上一行动结束后的策略与下一行动开始时的策略不一致；检查中间是否有未登记的策略调整"})
             prev_after = previous.get("state_after")
             curr_before = current.get("state_before")
             if not isinstance(prev_after, dict) or not isinstance(curr_before, dict):
@@ -336,7 +372,7 @@ def audit(data, manuscript_text):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.4.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.5.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

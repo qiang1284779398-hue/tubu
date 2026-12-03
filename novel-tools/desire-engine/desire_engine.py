@@ -18,7 +18,7 @@ def load(path):
 
 
 def norm(value):
-    return re.sub(r"\\s+", "", str(value or "")).casefold()
+    return re.sub(r"\s+", "", str(value or "")).casefold()
 
 
 def validate(data):

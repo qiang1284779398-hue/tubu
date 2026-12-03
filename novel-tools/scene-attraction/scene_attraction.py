@@ -47,6 +47,24 @@ ROLE_PATTERNS = {
     "exposition": re.compile(r"(?:所谓|顾名思义|众所周知|一般而言|通常来说|在这个世界|历史上|简单来说|换句话说|也就是说)")
 }
 TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+")
+STOP_TOKENS = {"一个","一些","这个","那个","自己","对方","他们","她们","我们","你们","然后","于是","因为","所以","但是","如果","已经","正在","还是","不是","没有","什么","怎么","可以","只是","而且","不过"}
+
+
+def tokenize(text):
+    """Use Chinese word segmentation when installed; otherwise regex."""
+    if JIEBA_AVAILABLE:
+        words = jieba.lcut(text, cut_all=False)
+        tokens = [w.strip().lower() for w in words
+                  if w.strip() and (len(w.strip()) > 1 or w.strip().isdigit())]
+    else:
+        tokens = [w.lower() for w in TOKEN_RE.findall(text)]
+    return [w for w in tokens if w not in STOP_TOKENS]
+
+
+def backend_info():
+    return {"tokenizer":"jieba" if JIEBA_AVAILABLE else "regex_fallback",
+            "fuzzy_matcher":"rapidfuzz" if RAPIDFUZZ_AVAILABLE else "difflib_fallback",
+            "optional_dependencies_enabled":bool(JIEBA_AVAILABLE or RAPIDFUZZ_AVAILABLE)}
 
 def read_text(path: Path) -> str:
     for enc in ("utf-8-sig", "utf-8", "gb18030"):

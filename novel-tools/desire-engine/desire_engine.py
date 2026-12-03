@@ -12,7 +12,7 @@ def load(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 def norm(s):
-    return re.sub(r"\\s+", "", str(s or "")).casefold()
+    return re.sub(r"\s+", "", str(s or "")).casefold()
 
 def validate(data):
     errors = []

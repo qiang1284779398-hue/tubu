@@ -117,6 +117,16 @@ class DesireEngineTests(unittest.TestCase):
         report = audit(d, "主角把钥匙塞进袖口。对手命令守卫全部去东门集合。主角将钥匙插进柜门锁孔。")
         self.assertTrue(any(x["code"] == "STATE_CHAIN_BREAK" for x in report["findings"]))
 
+    def test_state_chain_unlinked_detected(self):
+        d = self.data()
+        d["actions"].append({
+            "id": "A3", "desire_id": "D1", "chapter": 3, "action": "用钥匙打开账册柜",
+            "immediate_result": "柜门打开", "evidence_quote": "主角将钥匙插进柜门锁孔",
+            "state_before": {"天气": "下雨"}, "state_after": {"天气": "晴天"}
+        })
+        report = audit(d, "主角把钥匙塞进袖口。对手命令守卫全部去东门集合。主角将钥匙插进柜门锁孔。")
+        self.assertTrue(any(x["code"] == "STATE_CHAIN_UNLINKED" for x in report["findings"]))
+
     def test_state_chain_continuity(self):
         d = self.data()
         d["actions"].append({

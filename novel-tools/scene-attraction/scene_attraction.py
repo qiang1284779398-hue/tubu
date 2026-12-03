@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.4: conservative, evidence-first scene attraction audit."""
+"""SAE v1.5: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -46,6 +46,15 @@ ROLE_PATTERNS = {
     "relationship": re.compile(r"(?:相信|信任|背叛|原谅|结盟|合作|道歉|承诺|保护|出卖|疏远|分手|改口)"),
     "aftermath": re.compile(r"(?:事后|结束后|离开后|沉默|收拾|善后|余波|代价|赔偿|伤口|后果|从此)"),
     "exposition": re.compile(r"(?:所谓|顾名思义|众所周知|一般而言|通常来说|在这个世界|历史上|简单来说|换句话说|也就是说)")
+}
+
+# Explicit state-transition language only; mere topic mentions do not count.
+STATE_CHANGE_PATTERNS = {
+    "goal": re.compile(r"(?:改变目标|改了主意|改变主意|转而(?:寻找|调查|保护|追查|对付|营救)|决定(?:放弃|改为|转而|不再)|放弃(?:原定|原来的|原先的)?目标|不再(?:打算|准备|追求)|目标从.{1,24}(?:变成|改为))"),
+    "resource": re.compile(r"(?:获得|拿到|夺得|夺回|失去|交出|交付|付出|赔偿|转账|收款|付款|签下合同|被没收|被扣押|资源.{0,8}(?:增加|减少|耗尽|归还))"),
+    "information": re.compile(r"(?:查明|得知|获悉|发现了|终于发现|证实|确认了|揭露|揭穿|认出|看穿|识破|收到(?:消息|通知|报告)|获知|弄清(?:楚)?|真相大白)"),
+    "relationship": re.compile(r"(?:开始信任|不再相信|重新信任|背叛了|原谅了|决裂|断绝关系|结成同盟|正式结盟|解除婚约|和好如初|关系(?:破裂|缓和|恶化|改善)|从此(?:反目|联手|分道扬镳))"),
+    "risk": re.compile(r"(?:身份暴露|行踪暴露|被发现了|被盯上|遭到追捕|被通缉|受了重伤|身受重伤|中枪|中毒|被绑架|被控制|警报解除|危机解除|成功脱险|逃过一劫|陷入(?:危险|绝境)|局势恶化|风险(?:升高|降低))")
 }
 TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+")
 STOP_TOKENS = {"一个","一些","这个","那个","自己","对方","他们","她们","我们","你们","然后","于是","因为","所以","但是","如果","已经","正在","还是","不是","没有","什么","怎么","可以","只是","而且","不过"}
@@ -161,6 +170,22 @@ def fingerprint(text):
     compact = re.sub(r"\s+", "", text)
     return hashlib.sha1(compact.encode("utf-8")).hexdigest()[:12]
 
+def state_change_evidence(paras):
+    """Extract explicit, observable state-transition claims from body paragraphs."""
+    found = {}
+    for dimension, pattern in STATE_CHANGE_PATTERNS.items():
+        hits = []
+        for i, paragraph in enumerate(paras):
+            match = pattern.search(paragraph)
+            if match:
+                hits.append({"paragraph":i + 1, "trigger":match.group(0), "quote":paragraph[:220]})
+                if len(hits) >= 3:
+                    break
+        if hits:
+            found[dimension] = hits
+    return found
+
+
 def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     confidence = boundary["confidence"]
     body = "\n\n".join(paras)
@@ -198,6 +223,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     arc = {"early_pressure_detected":early_pressure, "middle_action_detected":middle_action,
            "late_change_signal_detected":late_result, "signal_concentration":round(concentration,3),
            "interpretation":"heuristic_positions_only"}
+    state_changes = state_change_evidence(paras)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -212,6 +238,8 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     if total_signal_hits >= 4 and concentration >= 0.75:
         flags.append("SIGNALS_CLUSTERED_IN_ONE_PARAGRAPH")
     if not value_types: flags.append("NO_VALUE_SIGNAL_DETECTED")
+    if chars >= 260 and not state_changes:
+        flags.append("NO_EXPLICIT_STATE_CHANGE_DETECTED")
     hard_warn = {"POSSIBLE_EXPOSITION_ONLY","NO_OBVIOUS_EVENT_SIGNAL","NO_VALUE_SIGNAL_DETECTED",
                  "NO_LATE_CHANGE_SIGNAL","SIGNALS_CLUSTERED_IN_ONE_PARAGRAPH"}
     status = "WARN" if hard_warn.intersection(flags) else "REVIEW" if flags else "PASS"
@@ -220,7 +248,8 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "chapter_index":chapter_index, "boundary_evidence":boundary,
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
-        "value_candidates":value_types, "arc_signals":arc, "counts":counts,
+        "value_candidates":value_types, "state_changes":state_changes,
+        "state_change_dimensions":sorted(state_changes), "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -396,6 +425,7 @@ def audit_text(text):
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
                        "未标记的场景边界可能无法准确识别；低置信度场景不得视为通过。",
                        "同类场景连续出现只是疲劳候选，不代表必然重复或无聊。",
+                       "状态变化只提取明确转变词句；隐含变化可能漏检，词面命中也需要人工核对。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
@@ -417,6 +447,7 @@ def markdown_report(report):
             f"- 边界置信度：{x['boundary_confidence']}；边界证据：{x['boundary_evidence'].get('cue','无')}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
             f"- 主要场景功能候选：{x.get('primary_role_candidate','未识别')}；其他候选：{', '.join(x.get('role_candidates',[])) or '无'}",
             f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
+            f"- 明确状态变化：{', '.join(x.get('state_change_dimensions',[])) or '未检测到（不等于剧情没有变化）'}",
             f"- 推进信号：前段压力={arc.get('early_pressure_detected',False)}；中段行动={arc.get('middle_action_detected',False)}；后段变化={arc.get('late_change_signal_detected',False)}；信号集中度={arc.get('signal_concentration',0)}",
             f"- 风险：{', '.join(x['flags']) or '无'}", "",
             "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""
@@ -446,7 +477,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.4 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.5 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

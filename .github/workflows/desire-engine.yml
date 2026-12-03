@@ -1,0 +1,34 @@
+name: Desire Engine tests
+on:
+  push:
+    branches: ["feature/desire-engine-v1"]
+  pull_request:
+    paths:
+      - "novel-tools/desire-engine/**"
+      - ".github/workflows/desire-engine.yml"
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile
+        run: python -m py_compile novel-tools/desire-engine/desire_engine.py novel-tools/desire-engine/test_desire_engine.py
+      - name: Unit tests
+        working-directory: novel-tools/desire-engine
+        run: python -m unittest -v
+      - name: CLI template validation
+        working-directory: novel-tools/desire-engine
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from desire_engine import validate
+          data=json.loads(Path("desire-project.template.json").read_text(encoding="utf-8"))
+          errors=validate(data)
+          assert not errors, errors
+          print("TEMPLATE VALID")
+          PY

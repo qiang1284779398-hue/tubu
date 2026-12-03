@@ -1,0 +1,109 @@
+{
+  "manuscript": "正文.txt",
+  "characters": [
+    {
+      "name": "主角"
+    },
+    {
+      "name": "对手"
+    }
+  ],
+  "desires": [
+    {
+      "id": "D1",
+      "character": "主角",
+      "want": "拿到原始账册证明清白",
+      "stakes": "失去自由并连累家人",
+      "cost": "暴露自己隐瞒的交易",
+      "strategy": "取得仓库钥匙后逼对方公开核账",
+      "active_chapters": [
+        1,
+        8
+      ]
+    },
+    {
+      "id": "D2",
+      "character": "对手",
+      "want": "销毁账册保住职位",
+      "stakes": "罪行曝光并失去权力",
+      "cost": "牺牲一名盟友",
+      "strategy": "调走守卫并制造替罪羊",
+      "active_chapters": [
+        1,
+        8
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "A1",
+      "desire_id": "D1",
+      "chapter": 1,
+      "action": "主角潜入仓库取钥匙",
+      "choice_made": "冒险独自潜入，而不是等待同伴支援",
+      "cost_paid": "门锁被撬的痕迹暴露了主角的行动路线",
+      "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕",
+      "strategy_before": "独自潜入",
+      "strategy_after": "独自潜入",
+      "immediate_result": "钥匙到手，但守卫发现门锁被动过",
+      "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短",
+      "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短",
+      "evidence_quote": "主角把钥匙塞进袖口",
+      "state_before_evidence": "守卫把钥匙挂在腰间",
+      "state_after_evidence": "主角把钥匙塞进袖口",
+      "state_before": {
+        "钥匙": "守卫腰间",
+        "风险": "未暴露"
+      },
+      "state_after": {
+        "钥匙": "主角手中",
+        "风险": "锁被动过，可能暴露"
+      },
+      "goal_progress_before": 10,
+      "goal_progress_after": 20,
+      "pressure_before": 30,
+      "pressure_after": 40,
+      "progress_evidence": "主角把钥匙塞进袖口",
+      "pressure_evidence": "守卫开始追查钥匙失窃"
+    },
+    {
+      "id": "A2",
+      "desire_id": "D2",
+      "chapter": 2,
+      "action": "对手调走仓库守卫",
+      "choice_made": "调走守卫，接受副手可能起疑的风险",
+      "cost_paid": "副手开始怀疑调令来源，对手失去副手的信任",
+      "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下",
+      "strategy_before": "调走守卫",
+      "strategy_after": "调走守卫",
+      "immediate_result": "仓库出现空档，同时引起副手怀疑",
+      "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝",
+      "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝",
+      "evidence_quote": "他命令守卫全部去东门集合",
+      "state_before_evidence": "守卫仍在仓库门口值守",
+      "state_after_evidence": "守卫全部去东门集合",
+      "state_before": {
+        "守卫": "仓库值守",
+        "风险": "行动未被怀疑"
+      },
+      "state_after": {
+        "守卫": "东门集合",
+        "风险": "副手开始怀疑"
+      },
+      "goal_progress_before": 10,
+      "goal_progress_after": 20,
+      "pressure_before": 30,
+      "pressure_after": 40,
+      "progress_evidence": "主角把钥匙塞进袖口",
+      "pressure_evidence": "守卫开始追查钥匙失窃"
+    }
+  ],
+  "conflicts": [
+    {
+      "desire_a": "D1",
+      "desire_b": "D2",
+      "collision": "双方争夺仓库账册控制权",
+      "consequence": "失窃事件迫使双方提前摊牌"
+    }
+  ]
+}

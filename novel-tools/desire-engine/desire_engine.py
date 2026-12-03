@@ -170,6 +170,31 @@ def audit(data, manuscript_text):
                              "message": "多个行动复用同一段证据"})
         used.add(q)
 
+    # Per-action paid cost: this is an already-paid concrete loss, distinct
+    # from the global desire.cost (what the character is willing to pay).
+    used_cost_evidence = {}
+    vague_cost_terms = ("很危险", "很辛苦", "付出代价", "承担风险", "损失惨重", "十分困难", "付出了很多", "代价很大")
+    for a in data.get("actions", []):
+        if not isinstance(a, dict):
+            continue
+        ref = a.get("id")
+        paid = norm(a.get("cost_paid"))
+        quote = norm(a.get("cost_evidence"))
+        if any(norm(term) in paid for term in vague_cost_terms):
+            findings.append({"level": "WARN", "code": "COST_TOO_VAGUE", "ref": ref,
+                             "message": "本次代价描述过于空泛；尽量写成已发生的具体损失，如失去钥匙、暴露身份、欠下人情或耗掉两小时"})
+        if len(quote) < 8:
+            findings.append({"level": "BLOCKER", "code": "COST_EVIDENCE_TOO_SHORT", "ref": ref,
+                             "message": "行动代价证据过短，不能定位正文"})
+        elif quote not in manuscript_norm:
+            findings.append({"level": "BLOCKER", "code": "COST_EVIDENCE_NOT_FOUND", "ref": ref,
+                             "message": "行动代价证据在正文中找不到；不能确认这项代价已写进正文"})
+        elif quote in used_cost_evidence:
+            findings.append({"level": "WARN", "code": "COST_EVIDENCE_REUSED", "ref": ref,
+                             "message": "多条行动复用了同一段代价证据：" + str(used_cost_evidence[quote])})
+        else:
+            used_cost_evidence[quote] = ref
+
     used_state_evidence = {}
     for a in data.get("actions", []):
         if not isinstance(a, dict):

@@ -289,6 +289,7 @@ def audit_text(text):
     counts = Counter(s["status"] for s in all_scenes)
     return {
         "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
+        "analysis_backend":backend_info(),
         "summary":{"chapters":len(chapters),"scenes":len(all_scenes),"status_counts":dict(counts),
                    "repeat_warnings":len(repeat_warnings),"exact_duplicates":len(exact_duplicates),
                    "same_role_runs":len(role_runs)},
@@ -335,7 +336,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.2 场景引力正文审计（仅标准库）")
+    ap = argparse.ArgumentParser(description="SAE v1.3 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--json-out", default="sae-report.json")
     ap.add_argument("--md-out", default="sae-report.md")

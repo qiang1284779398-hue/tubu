@@ -1,4 +1,4 @@
-name: Scene Attraction Engine
+name: Scene Attraction Engine # v1.7 validation
 on:
   push:
     branches: [feature/scene-attraction-v1]

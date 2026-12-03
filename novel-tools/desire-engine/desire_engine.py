@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after")
+REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -100,6 +100,15 @@ def validate(data):
         quote = a.get("evidence_quote")
         if isinstance(quote, str) and len(norm(quote)) < 8:
             errors.append(f"actions[{i}].evidence_quote 去空白后至少需要 8 个字符，避免单词/短词碰瓷")
+        for evidence_key in ("state_before_evidence", "state_after_evidence"):
+            evidence = a.get(evidence_key)
+            if not isinstance(evidence, str) or not evidence.strip():
+                errors.append(f"actions[{i}].{evidence_key} 必须是非空正文引文")
+            elif len(norm(evidence)) < 8:
+                errors.append(f"actions[{i}].{evidence_key} 去空白后至少需要 8 个字符")
+        before_ev, after_ev = a.get("state_before_evidence"), a.get("state_after_evidence")
+        if isinstance(before_ev, str) and isinstance(after_ev, str) and norm(before_ev) and norm(before_ev) == norm(after_ev):
+            errors.append(f"actions[{i}] 行动前后状态证据完全相同，不能证明状态发生变化")
         before, after = a.get("state_before"), a.get("state_after")
         if not isinstance(before, dict) or not before:
             errors.append(f"actions[{i}].state_before 必须是非空对象")
@@ -152,6 +161,28 @@ def audit(data, manuscript_text):
             findings.append({"level": "WARN", "code": "DUPLICATE_EVIDENCE", "ref": a.get("id"),
                              "message": "多个行动复用同一段证据"})
         used.add(q)
+
+    used_state_evidence = {}
+    for a in data.get("actions", []):
+        if not isinstance(a, dict):
+            continue
+        before_ev, after_ev = norm(a.get("state_before_evidence")), norm(a.get("state_after_evidence"))
+        for key, quote in (("state_before_evidence", before_ev), ("state_after_evidence", after_ev)):
+            ref = a.get("id")
+            if len(quote) < 8:
+                findings.append({"level": "BLOCKER", "code": "STATE_EVIDENCE_TOO_SHORT", "ref": ref,
+                                 "message": key + " 过短，不能定位正文中的状态"})
+            elif quote not in manuscript_norm:
+                findings.append({"level": "BLOCKER", "code": "STATE_EVIDENCE_NOT_FOUND", "ref": ref,
+                                 "message": key + " 在正文中找不到；该状态变化不能计为有正文锚定"})
+            elif quote in used_state_evidence:
+                findings.append({"level": "WARN", "code": "STATE_EVIDENCE_REUSED", "ref": ref,
+                                 "message": key + " 复用了另一条状态证据：" + str(used_state_evidence[quote])})
+            else:
+                used_state_evidence[quote] = ref
+        if before_ev and after_ev and before_ev == after_ev:
+            findings.append({"level": "BLOCKER", "code": "STATE_EVIDENCE_IDENTICAL", "ref": a.get("id"),
+                             "message": "行动前后使用同一段正文证据，无法锚定状态变化"})
 
     # Track state transitions per desire. The same tracked dimension must carry
     # forward from one action's after-state into the next action's before-state.
@@ -238,13 +269,13 @@ def audit(data, manuscript_text):
             "limits": ["不评价文笔、人物魅力、情绪强度或读者是否喜欢。",
                        "引文命中只证明登记内容出现在正文，不证明行动有戏剧价值。",
                        "8 字门槛只是过滤过短引文，不证明引文能代表完整行动。",
-                       "行动前后状态由创作者登记；程序只能检查字段变化与相邻状态衔接，不能证明变化真实或重要。",
+                       "状态引文命中只证明文字出现在正文，不证明语义支持登记状态或行动因果。",\n                       "本工具不复制 ULF 事实/因果账本；语义因果仍由 ULF 既有审计及人工盲读处理。",
                        "不替代 ULF 的事实、因果、知识、感知与连续性审计。",
                        "本报告不得单独作为发布通过或文学质量评分。"]}
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1")
+    p = argparse.ArgumentParser(description="Desire Engine v1.2.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

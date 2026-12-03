@@ -225,11 +225,50 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
         # This new flag alone is not part of the hard-WARN set.
 
+    def test_scene_progression_detects_ordered_action_then_outcome(self):
+        text = (
+            "第一章\\n\\n罗青冲进仓库，抓住账本。\\n\\n"
+            "卖家被警方带走，交易记录也被查封。\\n\\n"
+            "随后调查查明账本属于失踪买家。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        trace = scene["progression_evidence"]
+        self.assertTrue(trace["ordered_action_then_outcome"])
+        self.assertEqual(trace["scope"], "single_scene_only")
+        self.assertEqual(trace["first_outcome"]["paragraph"], 2)
+        self.assertTrue(trace["ordered_outcome_then_followup_change"])
+
+    def test_scene_progression_does_not_infer_desire_or_motivation(self):
+        text = "第一章\\n\\n罗青想赚钱，因为母亲需要手术费。他坐在椅子上。"
+        trace = audit_text(text)["scenes"][0]["progression_evidence"]
+        self.assertEqual(trace["action_evidence"], [])
+        self.assertFalse(trace["ordered_action_then_outcome"])
+        self.assertNotIn("desire", trace)
+
+    def test_scene_progression_does_not_join_separate_scenes(self):
+        text = (
+            "第一章\\n\\n罗青冲进仓库。\\n\\n***\\n\\n"
+            "卖家被警方带走，交易记录被查封。"
+        )
+        scenes = audit_text(text)["scenes"]
+        self.assertEqual(len(scenes), 2)
+        self.assertFalse(scenes[0]["progression_evidence"]["ordered_action_then_outcome"])
+        self.assertFalse(scenes[1]["progression_evidence"]["ordered_action_then_outcome"])
+
+    def test_scene_progression_reports_missing_later_outcome_without_hard_warning(self):
+        text = "第一章\\n\\n" + ("罗青冲进仓库，抓住门框，环顾四周。\\n\\n" * 5)
+        scene = audit_text(text)["scenes"][0]
+        trace = scene["progression_evidence"]
+        self.assertTrue(trace["action_evidence"])
+        self.assertFalse(trace["ordered_action_then_outcome"])
+        # The trace is evidence for review, not an automatic literary verdict.
+        self.assertNotIn("ACTION_WITHOUT_OUTCOME_EVIDENCE", scene["flags"])
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.5.0")
+        self.assertEqual(report["version"], "1.6.0")
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,26 @@
-# SAE v1.2 — 场景引力引擎
+# SAE v1.3 — 场景引力引擎
 
-纯 Python 标准库实现，不需要 pip 安装第三方依赖，不调用模型 API，不下载模型。
+基础模式只用 Python 标准库；可选增强模式接入 jieba 和 RapidFuzz，不调用模型 API，不下载模型。
+
+## 可选增强依赖（推荐）
+
+在本目录执行：
+
+```bash
+python -m pip install -r requirements-enhanced.txt
+```
+
+增强模式会自动启用：
+- **jieba**：中文词语切分，避免把整段连续汉字误当成一个词块。
+- **RapidFuzz**：更快的序列相似度计算。
+
+重复场景候选同时参考词项 Jaccard、按全书词频降权后的 Jaccard、词序相似度；短于 220 字的场景不触发相邻近似重复提醒，减少短文本误报。没有安装可选依赖时，自动回退到正则分词和 Python 标准库的 difflib。
+
+报告会写明实际使用的分析后端。可用下面命令强制测试基础回退模式：
+
+```bash
+SAE_DISABLE_OPTIONAL=1 python -m unittest -v
+```
 
 ## 运行
 
@@ -19,6 +39,12 @@ python scene_attraction.py 小说正文.txt --json-out report.json --md-out repo
 ```bash
 python -m unittest -v
 ```
+
+## v1.3 新增与修正
+
+- 可选中文分词和快速模糊匹配；增强依赖缺失时仍可运行。
+- 词频降权，降低常见人名/常用词对重复判断的干扰。
+- 报告记录实际启用的分词器和相似度后端。
 
 ## v1.2 新增与修正
 

@@ -52,13 +52,24 @@ STOP_TOKENS = {"一个","一些","这个","那个","自己","对方","他们","�
 
 
 def tokenize(text):
-    """Use Chinese word segmentation when installed; otherwise regex."""
+    """Use jieba when installed; otherwise emit overlapping Chinese bigrams."""
     if JIEBA_AVAILABLE:
         words = jieba.lcut(text, cut_all=False)
         tokens = [w.strip().lower() for w in words
                   if w.strip() and (len(w.strip()) > 1 or w.strip().isdigit())]
     else:
-        tokens = [w.lower() for w in TOKEN_RE.findall(text)]
+        tokens = []
+        for word in TOKEN_RE.findall(text):
+            word = word.lower()
+            if re.fullmatch(r"[\\u4e00-\\u9fff]+", word):
+                # Character bigrams preserve useful Chinese overlap without
+                # requiring an external tokenizer. IDF later downweights common
+                # fragments; jieba remains preferable for project-specific terms.
+                tokens.extend(word[i:i + 2] for i in range(len(word) - 1))
+                if len(word) == 1:
+                    tokens.append(word)
+            else:
+                tokens.append(word)
     return [w for w in tokens if w not in STOP_TOKENS]
 
 

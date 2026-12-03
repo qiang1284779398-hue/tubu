@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""SAE v1.0: conservative, evidence-first scene attraction audit. Stdlib only."""
+from __future__ import annotations
+import argparse, json, re, hashlib
+from collections import Counter
+from pathlib import Path
+
+VERSION = "1.0.0"
+CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
+SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
+TRANSITION_RE = re.compile(r"(?:与此同时|另一边|此时的.{1,12}(?:房间|街道|大厅|屋内|屋外|楼上|楼下)|镜头转向|画面一转|回到.{1,12}(?:房间|街道|大厅|屋内|屋外)|次日清晨|第二天一早|当晚|半小时后|几小时后|一个时辰后|不久之后)")
+ACTION_RE = re.compile(r"(?:走|跑|冲|推|拉|抓|打|踢|砸|摔|拔|举|递|接过|拿起|放下|转身|抬手|挥手|点头|摇头|站起|坐下|打开|关上|冲进|离开|追上|挡住|拦住|按下|签下|撕开|掏出|递给|扑向|躲开|扣动|启动|逃|杀|救|抢|夺|撞|跪|退|逼近|迈步)")
+DIALOGUE_RE = re.compile(r"[“「『\"]")
+BLOCK_RE = re.compile(r"(?:但是|然而|却|偏偏|不料|突然|没想到|问题是|就在这时|与此同时|反而|拒绝|不肯|不答应|拦住|阻止|威胁|质问|反驳|争抢|竞争|对峙|冲突|条件|代价|交换|赌|挑战|命令|警告)")
+DECISION_RE = re.compile(r"(?:决定|答应|拒绝|选择|只好|必须|索性|干脆|不再|宁可|宁愿|下定决心|开口道|说道|点头|摇头|签字|交出|放弃)")
+RESULT_RE = re.compile(r"(?:于是|结果|最终|终于|当场|立刻|顿时|从此|再也|这下|因此|导致|换来|失去|获得|拿到|夺得|败下阵|认输|沉默了|脸色一变|愣住|退开|离开了|答应了|拒绝了|门.{0,3}关上|电话.{0,3}挂断)")
+EMOTION_RE = re.compile(r"(?:哭|笑|怒|愤怒|害怕|恐惧|绝望|崩溃|颤抖|发抖|心疼|羞辱|屈辱|兴奋|狂喜|痛苦|失望|后悔|松了口气|脸色发白|眼眶|咬紧牙关|冷汗)")
+INFO_RE = re.compile(r"(?:原来|竟然|居然|真相|秘密|身份|证据|线索|发现|认出|看出|明白了|意识到|终于知道|消息|报告|记录|名单|照片|监控|账本|鉴定|年代|来源)")
+RELATION_RE = re.compile(r"(?:相信|信任|背叛|原谅|结盟|合作|分手|断绝|认错|道歉|承诺|保护|救了|出卖|疏远|靠近|称呼|改口|站在.{0,8}一边)")
+PAYOFF_RE = re.compile(r"(?:赢了|赢下|成功|成交|拿下|到手|兑现|报仇|反击|付出代价|被赶走|被揭穿|被打脸|道歉|赔偿|认输|伏法|落网|夺回|救出|解围)")
+EXPOSITION_RE = re.compile(r"(?:所谓|顾名思义|在这个世界|众所周知|一直以来|自古以来|历史上|通常来说|一般而言|简单来说|换句话说|也就是说|他知道|她知道|他明白|她明白|他想起|她想起)")
+TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+")
+
+def read_text(path: Path) -> str:
+    for enc in ("utf-8-sig", "utf-8", "gb18030"):
+        try: return path.read_text(encoding=enc)
+        except UnicodeDecodeError: pass
+    raise UnicodeError(f"无法识别文本编码：{path}")
+
+def split_chapters(text: str):
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    chapters, current, title = [], [], "全文"
+    for line in lines:
+        if CHAPTER_RE.match(line.strip()) and current:
+            chapters.append((title, "\n".join(current).strip()))
+            title, current = line.strip(), []
+        elif CHAPTER_RE.match(line.strip()):
+            title = line.strip()
+        else: current.append(line)
+    if current: chapters.append((title, "\n".join(current).strip()))
+    return [(t, b) for t, b in chapters if b.strip()] or [("全文", text.strip())]
+
+def split_scenes(chapter_text: str):
+    """Split only on explicit separators or strong transitions; never invent certainty."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", chapter_text) if p.strip()]
+    if not paras: return []
+    groups, current, confidence = [], [], "LOW"
+    for p in paras:
+        explicit = bool(SCENE_MARK_RE.match(p))
+        transition = bool(TRANSITION_RE.search(p)) and len(current) >= 3
+        if explicit or transition:
+            if current: groups.append((current, confidence))
+            current, confidence = [], ("HIGH" if explicit else "MEDIUM")
+            if explicit: continue
+        current.append(p)
+    if current: groups.append((current, confidence))
+    # A single unmarked chapter is intentionally labelled low-confidence.
+    return groups
+
+def evidence(paras, regex, limit=2):
+    out = []
+    for i, p in enumerate(paras):
+        if regex.search(p):
+            out.append({"paragraph": i + 1, "quote": p[:220]})
+            if len(out) >= limit: break
+    return out
+
+def fingerprint(text):
+    compact = re.sub(r"\s+", "", text)
+    return hashlib.sha1(compact.encode("utf-8")).hexdigest()[:12]
+
+def scene_audit(chapter_title, index, paras, confidence):
+    body = "\n\n".join(paras)
+    chars = len(re.sub(r"\s", "", body))
+    counts = {
+        "action_paragraphs": sum(bool(ACTION_RE.search(p)) for p in paras),
+        "dialogue_paragraphs": sum(bool(DIALOGUE_RE.search(p)) for p in paras),
+        "block_paragraphs": sum(bool(BLOCK_RE.search(p)) for p in paras),
+        "decision_paragraphs": sum(bool(DECISION_RE.search(p)) for p in paras),
+        "result_paragraphs": sum(bool(RESULT_RE.search(p)) for p in paras),
+        "emotion_paragraphs": sum(bool(EMOTION_RE.search(p)) for p in paras),
+        "information_paragraphs": sum(bool(INFO_RE.search(p)) for p in paras),
+        "relationship_paragraphs": sum(bool(RELATION_RE.search(p)) for p in paras),
+        "payoff_paragraphs": sum(bool(PAYOFF_RE.search(p)) for p in paras),
+        "exposition_paragraphs": sum(bool(EXPOSITION_RE.search(p)) for p in paras),
+    }
+    value_types = []
+    for name, key in (("conflict","block_paragraphs"),("suspense","block_paragraphs"),
+                      ("emotion","emotion_paragraphs"),("information","information_paragraphs"),
+                      ("relationship","relationship_paragraphs"),("payoff","payoff_paragraphs")):
+        if counts[key]: value_types.append(name)
+    flags = []
+    if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
+    if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
+    if counts["exposition_paragraphs"] >= max(2, len(paras)//2) and counts["action_paragraphs"] == 0 and counts["dialogue_paragraphs"] == 0:
+        flags.append("POSSIBLE_EXPOSITION_ONLY")
+    if counts["action_paragraphs"] == 0 and counts["dialogue_paragraphs"] == 0 and counts["result_paragraphs"] == 0:
+        flags.append("NO_OBVIOUS_EVENT_SIGNAL")
+    if counts["decision_paragraphs"] and counts["result_paragraphs"] == 0:
+        flags.append("DECISION_WITHOUT_DETECTED_RESULT")
+    if not value_types:
+        flags.append("NO_VALUE_SIGNAL_DETECTED")
+    status = "WARN" if any(x in flags for x in ("POSSIBLE_EXPOSITION_ONLY","NO_OBVIOUS_EVENT_SIGNAL","NO_VALUE_SIGNAL_DETECTED")) else "REVIEW" if flags else "PASS"
+    return {
+        "scene_id": f"{chapter_title}_SC{index:02d}", "chapter": chapter_title,
+        "boundary_confidence": confidence, "paragraphs": len(paras), "characters": chars,
+        "value_candidates": value_types, "counts": counts, "flags": flags, "status": status,
+        "evidence": {
+            "action": evidence(paras, ACTION_RE), "block": evidence(paras, BLOCK_RE),
+            "decision": evidence(paras, DECISION_RE), "result": evidence(paras, RESULT_RE),
+            "emotion": evidence(paras, EMOTION_RE), "information": evidence(paras, INFO_RE),
+            "relationship": evidence(paras, RELATION_RE), "payoff": evidence(paras, PAYOFF_RE),
+        },
+        "fingerprint": fingerprint(body),
+        "excerpt": body[:360],
+    }
+
+def overlap_ratio(a, b):
+    ta, tb = set(TOKEN_RE.findall(a)), set(TOKEN_RE.findall(b))
+    if not ta or not tb: return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+def audit_text(text):
+    all_scenes, chapters = [], []
+    for title, body in split_chapters(text):
+        scenes = [scene_audit(title, i+1, p, c) for i, (p,c) in enumerate(split_scenes(body))]
+        for s in scenes:
+            s["_body_for_compare"] = s["excerpt"]
+        chapters.append({"title": title, "scene_count": len(scenes)})
+        all_scenes.extend(scenes)
+    repeat_warnings = []
+    for i in range(1, len(all_scenes)):
+        a, b = all_scenes[i-1], all_scenes[i]
+        ratio = overlap_ratio(a["_body_for_compare"], b["_body_for_compare"])
+        if ratio >= 0.42:
+            repeat_warnings.append({"left":a["scene_id"],"right":b["scene_id"],"token_overlap":round(ratio,3),"status":"REVIEW"})
+            b["flags"].append("ADJACENT_SCENE_TEXT_OVERLAP")
+            if b["status"] == "PASS": b["status"] = "REVIEW"
+    for s in all_scenes: s.pop("_body_for_compare", None)
+    counts = Counter(s["status"] for s in all_scenes)
+    return {
+        "engine":"SAE", "version":VERSION, "mode":"heuristic_screening_not_literary_scoring",
+        "summary":{"chapters":len(chapters),"scenes":len(all_scenes),"status_counts":dict(counts),
+                   "repeat_warnings":len(repeat_warnings)},
+        "chapters":chapters, "scenes":all_scenes, "repeat_warnings":repeat_warnings,
+        "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
+                       "未标记的场景边界可能无法准确识别；低置信度场景不得视为通过。",
+                       "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
+                       "本报告不是小说总分，也不能替代独立盲读。"]
+    }
+
+def markdown_report(report):
+    s = report["summary"]
+    lines = ["# SAE 场景引力审计报告", "", f"- 版本：{report['version']}",
+             f"- 章节：{s['chapters']}；场景：{s['scenes']}",
+             f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
+             f"- 相邻重复候选：{s['repeat_warnings']}", "",
+             "> 本报告是正文结构筛查，不是文学评分。", ""]
+    for x in report["scenes"]:
+        lines += [f"## {x['scene_id']} [{x['status']}]", "",
+                  f"- 边界置信度：{x['boundary_confidence']}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
+                  f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
+                  f"- 风险：{', '.join(x['flags']) or '无'}", "",
+                  "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""]
+        for kind, items in x["evidence"].items():
+            if items:
+                lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))
+        lines.append("")
+    lines += ["## 局限", ""] + [f"- {x}" for x in report["limitations"]]
+    return "\n".join(lines)
+
+def main():
+    ap = argparse.ArgumentParser(description="SAE v1.0 场景引力正文审计（仅标准库）")
+    ap.add_argument("novel", help="小说 TXT 文件")
+    ap.add_argument("--json-out", default="sae-report.json")
+    ap.add_argument("--md-out", default="sae-report.md")
+    args = ap.parse_args()
+    report = audit_text(read_text(Path(args.novel)))
+    Path(args.json_out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    Path(args.md_out).write_text(markdown_report(report), encoding="utf-8")
+    print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
+    print(f"报告已写入：{args.json_out}；{args.md_out}")
+
+if __name__ == "__main__": main()

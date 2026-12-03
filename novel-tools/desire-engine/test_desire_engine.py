@@ -16,12 +16,12 @@ class DesireEngineTests(unittest.TestCase):
             ],
             "actions": [
                 {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
-                 "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
+                 "choice_made": "冒险独自潜入", "cost_paid": "门锁撬痕暴露行动路线", "cost_evidence": "守卫发现门锁被动过，立刻记下了门锁上的新划痕", "immediate_result": "钥匙到手", "dramatic_consequence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "consequence_evidence": "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短", "evidence_quote": "主角把钥匙塞进袖口",
                  "state_before_evidence": "守卫把钥匙挂在腰间", "state_after_evidence": "主角把钥匙塞进袖口",
                  "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},
                  "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
                 {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
-                 "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
+                 "choice_made": "调走守卫并承担副手起疑", "cost_paid": "副手开始怀疑调令来源，对手失去副手信任", "cost_evidence": "副手盯着那张调令，没有像往常一样应声退下", "immediate_result": "仓库空档", "dramatic_consequence": "副手开始暗中调查调令来源，对手内部出现裂缝", "consequence_evidence": "副手开始暗中调查调令来源，对手内部出现裂缝", "evidence_quote": "对手命令守卫全部去东门集合",
                  "state_before_evidence": "守卫仍在仓库门口值守", "state_after_evidence": "守卫全部去东门集合",
                  "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},
                  "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
@@ -184,6 +184,37 @@ class DesireEngineTests(unittest.TestCase):
         d["actions"][0]["dramatic_consequence"] = d["actions"][0]["immediate_result"]
         report = audit(d, "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短。")
         self.assertTrue(any(x["code"] == "CONSEQUENCE_EQUALS_RESULT" for x in report["findings"]))
+
+
+    def test_missing_action_cost_fields_rejected(self):
+        d = self.data()
+        del d["actions"][0]["cost_paid"]
+        self.assertTrue(any("缺少 cost_paid" in e for e in validate(d)))
+
+    def test_cost_evidence_not_found(self):
+        d = self.data()
+        d["actions"][0]["cost_evidence"] = "这句代价证据根本没有写进正文"
+        report = audit(d, "主角把钥匙塞进袖口。")
+        self.assertTrue(any(x["code"] == "COST_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+
+    def test_cost_evidence_found(self):
+        d = self.data()
+        manuscript = "守卫发现门锁被动过，立刻记下了门锁上的新划痕。副手盯着那张调令，没有像往常一样应声退下。"
+        codes = [x["code"] for x in audit(d, manuscript)["findings"]]
+        self.assertNotIn("COST_EVIDENCE_NOT_FOUND", codes)
+
+    def test_vague_cost_warned(self):
+        d = self.data()
+        d["actions"][0]["cost_paid"] = "付出代价"
+        report = audit(d, "守卫发现门锁被动过，立刻记下了门锁上的新划痕。")
+        self.assertTrue(any(x["code"] == "COST_TOO_VAGUE" for x in report["findings"]))
+
+    def test_cost_evidence_reuse_warned(self):
+        d = self.data()
+        d["actions"][1]["cost_evidence"] = d["actions"][0]["cost_evidence"]
+        manuscript = "守卫发现门锁被动过，立刻记下了门锁上的新划痕。"
+        report = audit(d, manuscript)
+        self.assertTrue(any(x["code"] == "COST_EVIDENCE_REUSED" for x in report["findings"]))
 
 if __name__ == "__main__":
     unittest.main()

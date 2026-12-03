@@ -6,8 +6,8 @@
     {"id":"D2","character":"对手","want":"销毁账册保住职位","stakes":"罪行曝光并失去权力","cost":"牺牲一名盟友","strategy":"调走守卫并制造替罪羊","active_chapters":[1,8]}
   ],
   "actions": [
-    {"id":"A1","desire_id":"D1","chapter":1,"action":"主角潜入仓库取钥匙","immediate_result":"钥匙到手，但守卫发现门锁被动过","evidence_quote":"主角把钥匙塞进袖口"},
-    {"id":"A2","desire_id":"D2","chapter":2,"action":"对手调走仓库守卫","immediate_result":"仓库出现空档，同时引起副手怀疑","evidence_quote":"他命令守卫全部去东门集合"}
+    {"id":"A1","desire_id":"D1","chapter":1,"action":"主角潜入仓库取钥匙","immediate_result":"钥匙到手，但守卫发现门锁被动过","evidence_quote":"主角把钥匙塞进袖口","state_before":{"钥匙":"守卫腰间","风险":"未暴露"},"state_after":{"钥匙":"主角手中","风险":"锁被动过，可能暴露"}},
+    {"id":"A2","desire_id":"D2","chapter":2,"action":"对手调走仓库守卫","immediate_result":"仓库出现空档，同时引起副手怀疑","evidence_quote":"他命令守卫全部去东门集合","state_before":{"守卫":"仓库值守","风险":"行动未被怀疑"},"state_after":{"守卫":"东门集合","风险":"副手开始怀疑"}}
   ],
   "conflicts":[{"desire_a":"D1","desire_b":"D2","collision":"双方争夺仓库账册控制权","consequence":"失窃事件迫使双方提前摊牌"}]
 }

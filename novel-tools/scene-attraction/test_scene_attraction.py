@@ -357,7 +357,8 @@ class SceneAttractionTests(unittest.TestCase):
         first = "警方查明账本被调包，核实账本编号和交易记录。" + ("警方再次核对交易记录。") * 32
         middle = "保安在大厅巡逻，检查门锁和照明设备。" * 20
         later = "调查组证实货单遭到替换，核实货单编号和交易记录。" + ("调查组再次核对交易记录。") * 32
-        text = "第一章\\n\\n" + first + "\\n\\n***\\n\\n" + middle + "\\n\\n***\\n\\n" + later
+        nl = chr(10)
+        text = "第一章" + nl + nl + first + nl + nl + "***" + nl + nl + middle + nl + nl + "***" + nl + nl + later
         report = audit_text(text)
         self.assertEqual(report["summary"]["state_delta_repeat_warnings"], 1)
         item = report["state_delta_repeat_warnings"][0]

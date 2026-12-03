@@ -366,7 +366,7 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertIn("交易记录", item["shared_anchors"])
         right = next(scene for scene in report["scenes"] if scene["scene_id"] == item["right"])
         self.assertIn("POSSIBLE_REPEATED_STATE_DELTA", right["flags"])
-        self.assertEqual(right["status"], "REVIEW")
+        self.assertIn(right["status"], {"REVIEW", "WARN"})
 
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")

@@ -171,11 +171,54 @@ class SceneAttractionTests(unittest.TestCase):
         report = audit_text(text)
         self.assertEqual(report["summary"]["nonadjacent_repeat_warnings"], 0)
 
+    def test_state_change_evidence_detects_five_dimensions(self):
+        text = (
+            "第一章\n\n"
+            "罗青改变目标，决定转而寻找失踪的账本。\n\n"
+            "***\n\n"
+            "他拿到关键钥匙，交出此前保管的合同。\n\n"
+            "***\n\n"
+            "调查终于查明账本被调包的真相。\n\n"
+            "***\n\n"
+            "同伴背叛了罗青，两人关系破裂。\n\n"
+            "***\n\n"
+            "罗青身份暴露，被警方盯上。"
+        )
+        report = audit_text(text)
+        scene = report["scenes"][0]
+        dims = set(scene["state_change_dimensions"])
+        self.assertTrue({"goal", "resource", "information", "relationship", "risk"}.issubset(dims))
+        self.assertTrue(all(scene["state_changes"][key] for key in dims))
+
+    def test_topic_mention_alone_is_not_state_change(self):
+        text = (
+            "第一章\n\n" +
+            ("他一直想获得更多资源，也担心身份暴露，并且思考是否信任同伴。"
+             "他知道账本里有信息，也有自己的目标。") * 12
+        )
+        scene = audit_text(text)["scenes"][0]
+        self.assertEqual(scene["state_change_dimensions"], [])
+        self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
+
+    def test_state_change_report_keeps_body_evidence(self):
+        text = "第一章\n\n罗青终于查明账本被调包，拿到了新的证据。"
+        scene = audit_text(text)["scenes"][0]
+        self.assertIn("information", scene["state_changes"])
+        evidence = scene["state_changes"]["information"][0]
+        self.assertEqual(evidence["trigger"], "查明")
+        self.assertIn("账本被调包", evidence["quote"])
+
+    def test_state_change_missing_is_review_not_hard_failure(self):
+        text = "第一章\n\n" + ("罗青走进大厅，坐在椅子上，看着窗外的雨。") * 12
+        scene = audit_text(text)["scenes"][0]
+        self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
+        self.assertNotEqual(scene["status"], "WARN")
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.4.0")
+        self.assertEqual(report["version"], "1.5.0")
 
 if __name__ == "__main__":
     unittest.main()

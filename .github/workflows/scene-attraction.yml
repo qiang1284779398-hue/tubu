@@ -35,4 +35,4 @@ jobs:
         run: python -m unittest -v
       - name: Run labelled calibration corpus (enhanced)
         working-directory: novel-tools/scene-attraction
-        run: python calibrate.py
+        run: python calibrate.py --strict

@@ -16,9 +16,9 @@ class DesireEngineTests(unittest.TestCase):
             ],
             "actions": [
                 {"id": "A1", "desire_id": "D1", "chapter": 1, "action": "潜入取钥匙",
-                 "immediate_result": "钥匙到手", "evidence_quote": "主角把钥匙塞进袖口"},
+                 "immediate_result": "钥匙到手", "evidence_quote": "主角把钥匙塞进袖口",\n                 "state_before": {"钥匙": "守卫腰间", "风险": "未暴露"},\n                 "state_after": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"}},
                 {"id": "A2", "desire_id": "D2", "chapter": 2, "action": "调走守卫",
-                 "immediate_result": "仓库空档", "evidence_quote": "对手命令守卫全部去东门集合"}
+                 "immediate_result": "仓库空档", "evidence_quote": "对手命令守卫全部去东门集合",\n                 "state_before": {"守卫": "仓库值守", "风险": "行动未被怀疑"},\n                 "state_after": {"守卫": "东门集合", "风险": "副手开始怀疑"}}
             ],
             "conflicts": [{"desire_a": "D1", "desire_b": "D2", "collision": "争夺账册",
                            "consequence": "双方摊牌"}]
@@ -91,6 +91,38 @@ class DesireEngineTests(unittest.TestCase):
         d = self.data()
         d["desires"][0]["character"] = "未登记的人"
         self.assertTrue(any("未登记在 characters" in e for e in validate(d)))
+
+    def test_state_must_change(self):
+        d = self.data()
+        d["actions"][0]["state_after"] = dict(d["actions"][0]["state_before"])
+        self.assertTrue(any("状态完全不变" in e for e in validate(d)))
+
+    def test_state_dimensions_must_match(self):
+        d = self.data()
+        d["actions"][0]["state_after"] = {"持有物": "钥匙到手"}
+        self.assertTrue(any("状态维度必须一致" in e for e in validate(d)))
+
+    def test_state_chain_break_detected(self):
+        d = self.data()
+        d["actions"].append({
+            "id": "A3", "desire_id": "D1", "chapter": 3, "action": "用钥匙打开账册柜",
+            "immediate_result": "柜门打开", "evidence_quote": "主角将钥匙插进柜门锁孔",
+            "state_before": {"钥匙": "守卫腰间", "风险": "锁被动过，可能暴露"},
+            "state_after": {"钥匙": "主角手中", "账册柜": "已打开"}
+        })
+        report = audit(d, "主角把钥匙塞进袖口。对手命令守卫全部去东门集合。主角将钥匙插进柜门锁孔。")
+        self.assertTrue(any(x["code"] == "STATE_CHAIN_BREAK" for x in report["findings"]))
+
+    def test_state_chain_continuity(self):
+        d = self.data()
+        d["actions"].append({
+            "id": "A3", "desire_id": "D1", "chapter": 3, "action": "用钥匙打开账册柜",
+            "immediate_result": "柜门打开", "evidence_quote": "主角将钥匙插进柜门锁孔",
+            "state_before": {"钥匙": "主角手中", "风险": "锁被动过，可能暴露"},
+            "state_after": {"钥匙": "主角手中", "账册柜": "已打开"}
+        })
+        report = audit(d, "主角把钥匙塞进袖口。对手命令守卫全部去东门集合。主角将钥匙插进柜门锁孔。")
+        self.assertFalse(any(x["code"] == "STATE_CHAIN_BREAK" for x in report["findings"]))
 
     def test_dangling_conflict_rejected(self):
         d = self.data()

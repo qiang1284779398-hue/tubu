@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -103,11 +103,67 @@ class SceneAttractionTests(unittest.TestCase):
             self.assertGreaterEqual(metrics[key], 0.0)
             self.assertLessEqual(metrics[key], 1.0)
 
+    def _candidate_scene(self, scene_id, body, roles=None, values=None, chars=420):
+        return {
+            "scene_id": scene_id,
+            "characters": chars,
+            "_body_for_compare": body,
+            "role_candidates": roles or ["transaction"],
+            "value_candidates": values or ["conflict", "information"],
+            "excerpt": body[:180],
+        }
+
+    def test_nonadjacent_rewritten_scene_pattern_is_detected(self):
+        first = self._candidate_scene(
+            "CH001_SC001",
+            "antique market seller receipt bronze seal appraisal auction price evidence buyer refuses")
+        middle = self._candidate_scene(
+            "CH001_SC002",
+            "rain starts outside station detective receives unrelated phone message")
+        later = self._candidate_scene(
+            "CH001_SC003",
+            "antique market dealer receipt bronze seal appraisal auction price evidence customer refuses")
+        found = nonadjacent_repeat_candidates([first, middle, later])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["left"], "CH001_SC001")
+        self.assertEqual(found[0]["right"], "CH001_SC003")
+        self.assertEqual(found[0]["intervening_scenes"], 1)
+        self.assertIn("transaction", found[0]["shared_role_candidates"])
+        self.assertIn("evidence", found[0]["shared_terms"])
+
+    def test_recurring_character_name_alone_is_not_repeat(self):
+        first = self._candidate_scene(
+            "CH001_SC001",
+            "luoqing climbs mountain rescues injured climber carries medical supplies",
+            roles=["relationship"], values=["emotion", "relationship"])
+        middle = self._candidate_scene("CH001_SC002", "storm hits village power outage")
+        later = self._candidate_scene(
+            "CH001_SC003",
+            "luoqing repairs radio generator restores electricity contacts rescue team",
+            roles=["relationship"], values=["emotion", "relationship"])
+        found = nonadjacent_repeat_candidates([first, middle, later])
+        self.assertEqual(found, [])
+
+    def test_nonadjacent_repeat_ignores_short_scenes(self):
+        first = self._candidate_scene("CH001_SC001", "antique market receipt bronze seal appraisal auction", chars=180)
+        middle = self._candidate_scene("CH001_SC002", "unrelated short bridge scene", chars=120)
+        later = self._candidate_scene("CH001_SC003", "antique market dealer receipt bronze seal appraisal auction", chars=190)
+        self.assertEqual(nonadjacent_repeat_candidates([first, middle, later]), [])
+
+    def test_nonadjacent_detection_does_not_cross_chapters(self):
+        text = (
+            "第一章 开始\\n\\n罗青调查账本，发现交易记录。\\n\\n***\\n\\n"
+            "他走到街边，接到一通电话。\\n\\n"
+            "第二章 继续\\n\\n罗青调查账本，发现交易记录。"
+        )
+        report = audit_text(text)
+        self.assertEqual(report["summary"]["nonadjacent_repeat_warnings"], 0)
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.3.0")
+        self.assertEqual(report["version"], "1.4.0")
 
 if __name__ == "__main__":
     unittest.main()

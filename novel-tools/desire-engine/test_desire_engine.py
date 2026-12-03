@@ -235,13 +235,13 @@ class DesireEngineTests(unittest.TestCase):
         d = self.data()
         d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 20})
         report = audit(d, "主角把钥匙塞进袖口")
-        self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+        self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_TOO_SHORT" for x in report["findings"]))
 
     def test_pressure_change_requires_matching_evidence(self):
         d = self.data()
         d["actions"][0].update({"pressure_before": 10, "pressure_after": 20})
         report = audit(d, "主角把钥匙塞进袖口")
-        self.assertTrue(any(x["code"] == "PRESSURE_EVIDENCE_NOT_FOUND" for x in report["findings"]))
+        self.assertTrue(any(x["code"] == "PRESSURE_EVIDENCE_TOO_SHORT" for x in report["findings"]))
 
     def test_progress_and_pressure_chain_break(self):
         d = self.data()

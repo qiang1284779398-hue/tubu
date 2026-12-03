@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -284,6 +284,87 @@ def state_change_followthrough(paras, state_changes):
             })
         report[dimension] = dimension_hits
     return report
+
+def state_delta_fingerprint(scene):
+    """Create an auditable lexical fingerprint for explicit state changes."""
+    entries = []
+    for dimension, hits in scene.get("state_changes", {}).items():
+        for hit in hits:
+            entries.append({
+                "dimension": dimension,
+                "trigger": hit.get("trigger", ""),
+                "anchors": sorted(change_anchor_terms(hit.get("quote", ""))),
+                "quote": hit.get("quote", "")[:220]
+            })
+    return {
+        "dimensions": sorted(scene.get("state_changes", {})),
+        "entries": entries,
+        "corroborated_dimensions": sorted(
+            d for d, hits in scene.get("state_change_followthrough", {}).items()
+            if any(h.get("corroborated") for h in hits)
+        ),
+        "interpretation": "lexical_state_delta_candidate_not_semantic_meaning"
+    }
+
+
+def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
+                                  min_chars=260, dimension_threshold=0.8):
+    """Compare state increments within one chapter; names/places alone never suffice."""
+    found = []
+    for i, left in enumerate(chapter_scenes):
+        lf = left.get("state_delta_fingerprint", {})
+        ld = set(lf.get("dimensions", []))
+        if left.get("characters", 0) < min_chars or not ld:
+            continue
+        for j in range(i + min_gap, min(len(chapter_scenes), i + max_gap + 1)):
+            right = chapter_scenes[j]
+            rf = right.get("state_delta_fingerprint", {})
+            rd = set(rf.get("dimensions", []))
+            if right.get("characters", 0) < min_chars or not rd:
+                continue
+            union = ld | rd
+            dim_sim = len(ld & rd) / len(union) if union else 0.0
+            if dim_sim < dimension_threshold:
+                continue
+            best = None
+            for a in lf.get("entries", []):
+                for b in rf.get("entries", []):
+                    if a["dimension"] != b["dimension"]:
+                        continue
+                    shared = sorted(set(a["anchors"]) & set(b["anchors"]))
+                    if len(shared) < 2 and not any(len(x) >= 4 for x in shared):
+                        continue
+                    score = (len(shared), sum(map(len, shared)))
+                    if best is None or score > best[0]:
+                        best = (score, a, b, shared)
+            if best is None:
+                continue
+            _, a, b, shared = best
+            found.append({
+                "left": left["scene_id"], "right": right["scene_id"],
+                "intervening_scenes": j-i-1,
+                "shared_dimensions": sorted(ld & rd),
+                "dimension_similarity": round(dim_sim, 3),
+                "matched_dimension": a["dimension"],
+                "left_trigger": a["trigger"], "right_trigger": b["trigger"],
+                "shared_anchors": shared[:10],
+                "evidence": {
+                    "left_change_quote": a["quote"], "right_change_quote": b["quote"],
+                    "left_scene_excerpt": left.get("excerpt", ""),
+                    "right_scene_excerpt": right.get("excerpt", "")
+                },
+                "status": "REVIEW",
+                "flag": "POSSIBLE_REPEATED_STATE_DELTA",
+                "interpretation": "possible_repeated_reader_state_increment_not_semantic_proof"
+            })
+    found.sort(key=lambda x: (-len(x["shared_anchors"]), -x["dimension_similarity"], x["left"], x["right"]))
+    kept, per_right = [], Counter()
+    for item in found:
+        if per_right[item["right"]] < 2:
+            kept.append(item)
+            per_right[item["right"]] += 1
+    return kept
+
 
 def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     confidence = boundary["confidence"]

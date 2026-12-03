@@ -276,9 +276,10 @@ class DesireEngineTests(unittest.TestCase):
     def test_metric_evidence_cannot_reuse_action_evidence(self):
         d = self.data()
         a = d["actions"][0]
+        a["evidence_quote"] = "主角把钥匙塞进袖口并迅速转身离开"
         a.update({"goal_progress_before": 10, "goal_progress_after": 20,
                   "progress_evidence": a["evidence_quote"]})
-        report = audit(d, "主角把钥匙塞进袖口")
+        report = audit(d, "主角把钥匙塞进袖口并迅速转身离开")
         self.assertTrue(any(x["code"] == "PROGRESS_EVIDENCE_NOT_INDEPENDENT"
                             for x in report["findings"]))
 
@@ -304,7 +305,7 @@ class DesireEngineTests(unittest.TestCase):
 
     def test_metric_evidence_reuse_across_actions_warned(self):
         d = self.data()
-        quote = "守卫开始追查钥匙失窃，主角潜入的时间窗口缩短"
+        quote = "主角在暗门后听见守卫改变巡逻路线，原定窗口彻底关闭"
         d["actions"][0].update({"goal_progress_before": 10, "goal_progress_after": 20,
                                 "progress_evidence": quote})
         d["actions"][1].update({"goal_progress_before": 10, "goal_progress_after": 20,

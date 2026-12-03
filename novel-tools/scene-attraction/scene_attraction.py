@@ -321,14 +321,23 @@ def shared_anchor_spans(left_text, right_text, min_span=4):
     for block in matcher.get_matching_blocks():
         if block.size < min_span:
             continue
-        phrase = left_text[block.a:block.a + block.size].strip(" ，。；：、！？（）()")
-        if len(phrase) < min_span:
-            continue
-        if (phrase in CHANGE_ANCHOR_STOP or ACTION_RE.search(phrase)
-                or RESULT_RE.search(phrase)
-                or any(pattern.search(phrase) for pattern in STATE_CHANGE_PATTERNS.values())):
-            continue
-        blocks.append((block.a, block.b, block.size, phrase))
+        phrase = left_text[block.a:block.a + block.size]
+        cursor = 0
+        # Split a single matching run at punctuation/conjunctions. For example,
+        # "编号A17和北岸交易记录" contains two independent anchors, not one.
+        for part in re.split(r"[，。；：、！？（）()\\s]+|和|与|及", phrase):
+            if len(part) < min_span:
+                continue
+            offset = phrase.find(part, cursor)
+            if offset < 0:
+                continue
+            cursor = offset + len(part)
+            part = part.strip()
+            if (part in CHANGE_ANCHOR_STOP or ACTION_RE.search(part)
+                    or RESULT_RE.search(part)
+                    or any(pattern.search(part) for pattern in STATE_CHANGE_PATTERNS.values())):
+                continue
+            blocks.append((block.a + offset, block.b + offset, len(part), part))
     blocks.sort(key=lambda item: (-item[2], item[0], item[1]))
     selected = []
     for candidate in blocks:

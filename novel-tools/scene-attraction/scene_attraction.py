@@ -61,7 +61,7 @@ def tokenize(text):
         tokens = []
         for word in TOKEN_RE.findall(text):
             word = word.lower()
-            if re.fullmatch(r"[\\u4e00-\\u9fff]+", word):
+            if re.fullmatch(r"[\u4e00-\u9fff]+", word):
                 # Character bigrams preserve useful Chinese overlap without
                 # requiring an external tokenizer. IDF later downweights common
                 # fragments; jieba remains preferable for project-specific terms.

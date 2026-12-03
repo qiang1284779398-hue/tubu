@@ -340,5 +340,51 @@ class DesireEngineTests(unittest.TestCase):
         report = audit(d, "守卫把钥匙挂在腰间。主角把钥匙塞进袖口。守卫发现门锁被动过，立刻记下了门锁上的新划痕。主角从水渠里爬了出来。")
         self.assertTrue(any(x["code"] == "STRATEGY_CHAIN_BREAK" for x in report["findings"]))
 
+
+    def test_action_loop_warns_only_when_action_result_and_aftermath_repeat(self):
+        d = self.data()
+        first = d["actions"][0]
+        second = copy.deepcopy(first)
+        second.update({"id": "A3", "chapter": 2})
+        third = copy.deepcopy(first)
+        third.update({"id": "A4", "chapter": 3})
+        d["actions"].extend([second, third])
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertIn("ACTION_LOOP", codes)
+        self.assertIn("REPEATED_RESULT", codes)
+
+    def test_changed_strategy_suppresses_action_loop_warning(self):
+        d = self.data()
+        retry = copy.deepcopy(d["actions"][0])
+        retry.update({"id": "A3", "chapter": 2,
+                      "strategy_before": "潜入", "strategy_after": "伪装混入",
+                      "action": "改用伪装方式进入仓库"})
+        d["actions"].append(retry)
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertNotIn("ACTION_LOOP", codes)
+
+    def test_different_consequence_means_not_same_loop(self):
+        d = self.data()
+        retry = copy.deepcopy(d["actions"][0])
+        retry.update({"id": "A3", "chapter": 2,
+                      "dramatic_consequence": "守卫封锁了仓库，主角失去原定路线",
+                      "consequence_evidence": "守卫封锁了仓库，主角失去原定路线"})
+        d["actions"].append(retry)
+        codes = [x["code"] for x in audit(
+            d, "主角把钥匙塞进袖口。守卫封锁了仓库，主角失去原定路线"
+        )["findings"]]
+        self.assertNotIn("ACTION_LOOP", codes)
+
+    def test_different_desires_are_not_compared_for_action_loops(self):
+        d = self.data()
+        other = copy.deepcopy(d["actions"][1])
+        other.update({"id": "A3", "chapter": 3,
+                      "action": d["actions"][0]["action"],
+                      "immediate_result": d["actions"][0]["immediate_result"],
+                      "dramatic_consequence": d["actions"][0]["dramatic_consequence"]})
+        d["actions"].append(other)
+        codes = [x["code"] for x in audit(d, "主角把钥匙塞进袖口。")["findings"]]
+        self.assertNotIn("ACTION_LOOP", codes)
+
 if __name__ == "__main__":
     unittest.main()

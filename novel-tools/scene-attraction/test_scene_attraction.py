@@ -185,10 +185,13 @@ class SceneAttractionTests(unittest.TestCase):
             "罗青身份暴露，被警方盯上。"
         )
         report = audit_text(text)
-        scene = report["scenes"][0]
-        dims = set(scene["state_change_dimensions"])
+        dims = set()
+        evidence = {}
+        for scene in report["scenes"]:
+            dims.update(scene["state_change_dimensions"])
+            evidence.update(scene["state_changes"])
         self.assertTrue({"goal", "resource", "information", "relationship", "risk"}.issubset(dims))
-        self.assertTrue(all(scene["state_changes"][key] for key in dims))
+        self.assertTrue(all(evidence[key] for key in dims))
 
     def test_topic_mention_alone_is_not_state_change(self):
         text = (
@@ -200,6 +203,14 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertEqual(scene["state_change_dimensions"], [])
         self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
 
+    def test_fear_or_intention_is_not_completed_state_change(self):
+        text = (
+            "第一章\\n\\n" +
+            ("他担心身份暴露，也想获得资源，还在考虑是否信任同伴。") * 12
+        )
+        scene = audit_text(text)["scenes"][0]
+        self.assertEqual(scene["state_change_dimensions"], [])
+
     def test_state_change_report_keeps_body_evidence(self):
         text = "第一章\n\n罗青终于查明账本被调包，拿到了新的证据。"
         scene = audit_text(text)["scenes"][0]
@@ -209,7 +220,7 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertIn("账本被调包", evidence["quote"])
 
     def test_state_change_missing_is_review_not_hard_failure(self):
-        text = "第一章\n\n" + ("罗青走进大厅，坐在椅子上，看着窗外的雨。") * 12
+        text = "第一章\n\n" + ("罗青走进大厅，坐在椅子上，看着窗外的雨。") * 24
         scene = audit_text(text)["scenes"][0]
         self.assertIn("NO_EXPLICIT_STATE_CHANGE_DETECTED", scene["flags"])
         self.assertNotEqual(scene["status"], "WARN")

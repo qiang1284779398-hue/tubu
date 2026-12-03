@@ -6,7 +6,7 @@ import argparse, json, re, hashlib
 from collections import Counter
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|此时的.{1,12}(?:房间|街道|大厅|屋内|屋外|楼上|楼下)|镜头转向|画面一转|回到.{1,12}(?:房间|街道|大厅|屋内|屋外)|次日清晨|第二天一早|当晚|半小时后|几小时后|一个时辰后|不久之后)")
@@ -20,6 +20,16 @@ INFO_RE = re.compile(r"(?:原来|竟然|居然|真相|秘密|身份|证据|线�
 RELATION_RE = re.compile(r"(?:相信|信任|背叛|原谅|结盟|合作|分手|断绝|认错|道歉|承诺|保护|救了|出卖|疏远|靠近|称呼|改口|站在.{0,8}一边)")
 PAYOFF_RE = re.compile(r"(?:赢了|赢下|成功|成交|拿下|到手|兑现|报仇|反击|付出代价|被赶走|被揭穿|被打脸|道歉|赔偿|认输|伏法|落网|夺回|救出|解围)")
 EXPOSITION_RE = re.compile(r"(?:所谓|顾名思义|在这个世界|众所周知|一直以来|自古以来|历史上|通常来说|一般而言|简单来说|换句话说|也就是说|他知道|她知道|他明白|她明白|他想起|她想起)")
+ROLE_PATTERNS = {
+    "confrontation": re.compile(r"(?:质问|反驳|争吵|对峙|拒绝|威胁|拦住|阻止|挑战|警告|冲突|不肯|不答应)"),
+    "transaction": re.compile(r"(?:买|卖|报价|出价|成交|付款|转账|签约|合同|交换|竞价|赔偿|条件|交易)"),
+    "investigation": re.compile(r"(?:调查|寻找|追查|检查|鉴定|证据|线索|监控|记录|名单|照片|查到|发现|核对)"),
+    "pursuit": re.compile(r"(?:追|逃|躲|冲向|扑向|追上|甩开|逃跑|追赶|拦截|搜捕)"),
+    "revelation": re.compile(r"(?:原来|竟然|居然|真相|秘密|身份|揭开|揭穿|意识到|明白了|认出|看出)"),
+    "relationship": re.compile(r"(?:相信|信任|背叛|原谅|结盟|合作|道歉|承诺|保护|出卖|疏远|分手|改口)"),
+    "aftermath": re.compile(r"(?:事后|结束后|离开后|沉默|收拾|善后|余波|代价|赔偿|伤口|后果|从此)"),
+    "exposition": re.compile(r"(?:所谓|顾名思义|众所周知|一般而言|通常来说|在这个世界|历史上|简单来说|换句话说|也就是说)")
+}
 TOKEN_RE = re.compile(r"[\u4e00-\u9fff]{2,}|[A-Za-z]{3,}|\d+")
 
 def read_text(path: Path) -> str:
@@ -73,23 +83,39 @@ def fingerprint(text):
 def scene_audit(chapter_title, index, paras, confidence):
     body = "\n\n".join(paras)
     chars = len(re.sub(r"\s", "", body))
-    counts = {
-        "action_paragraphs": sum(bool(ACTION_RE.search(p)) for p in paras),
-        "dialogue_paragraphs": sum(bool(DIALOGUE_RE.search(p)) for p in paras),
-        "block_paragraphs": sum(bool(BLOCK_RE.search(p)) for p in paras),
-        "decision_paragraphs": sum(bool(DECISION_RE.search(p)) for p in paras),
-        "result_paragraphs": sum(bool(RESULT_RE.search(p)) for p in paras),
-        "emotion_paragraphs": sum(bool(EMOTION_RE.search(p)) for p in paras),
-        "information_paragraphs": sum(bool(INFO_RE.search(p)) for p in paras),
-        "relationship_paragraphs": sum(bool(RELATION_RE.search(p)) for p in paras),
-        "payoff_paragraphs": sum(bool(PAYOFF_RE.search(p)) for p in paras),
-        "exposition_paragraphs": sum(bool(EXPOSITION_RE.search(p)) for p in paras),
+    patterns = {
+        "action": ACTION_RE, "dialogue": DIALOGUE_RE, "block": BLOCK_RE,
+        "decision": DECISION_RE, "result": RESULT_RE, "emotion": EMOTION_RE,
+        "information": INFO_RE, "relationship": RELATION_RE, "payoff": PAYOFF_RE,
+        "exposition": EXPOSITION_RE,
     }
+    paragraph_hits = {key: [i for i, p in enumerate(paras) if regex.search(p)]
+                      for key, regex in patterns.items()}
+    counts = {f"{key}_paragraphs": len(hits) for key, hits in paragraph_hits.items()}
+    role_counts = {role: sum(bool(regex.search(p)) for p in paras)
+                   for role, regex in ROLE_PATTERNS.items()}
+    sorted_roles = sorted(role_counts.items(), key=lambda item: item[1], reverse=True)
+    primary_role = sorted_roles[0][0] if sorted_roles and sorted_roles[0][1] else "undetermined"
+    role_candidates = [name for name, n in sorted_roles if n > 0 and n >= max(1, sorted_roles[0][1] * 0.45)]
     value_types = []
-    for name, key in (("conflict","block_paragraphs"),("suspense","block_paragraphs"),
-                      ("emotion","emotion_paragraphs"),("information","information_paragraphs"),
-                      ("relationship","relationship_paragraphs"),("payoff","payoff_paragraphs")):
+    for name, key in (("conflict","block_paragraphs"),("emotion","emotion_paragraphs"),
+                      ("information","information_paragraphs"),("relationship","relationship_paragraphs"),
+                      ("payoff","payoff_paragraphs")):
         if counts[key]: value_types.append(name)
+    n = max(1, len(paras))
+    early_end = max(1, (n + 2) // 3)
+    late_start = max(0, (2 * n) // 3)
+    early_pressure = any(i < early_end for i in paragraph_hits["block"])
+    middle_action = any(early_end <= i < max(early_end + 1, late_start)
+                        for i in paragraph_hits["action"] + paragraph_hits["decision"])
+    late_result = any(i >= late_start for key in ("result","payoff","relationship","information")
+                      for i in paragraph_hits[key])
+    total_signal_hits = sum(len(v) for v in paragraph_hits.values())
+    per_paragraph = [sum(i in hits for hits in paragraph_hits.values()) for i in range(len(paras))]
+    concentration = max(per_paragraph) / total_signal_hits if total_signal_hits else 0.0
+    arc = {"early_pressure_detected":early_pressure, "middle_action_detected":middle_action,
+           "late_change_signal_detected":late_result, "signal_concentration":round(concentration,3),
+           "interpretation":"heuristic_positions_only"}
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -99,22 +125,26 @@ def scene_audit(chapter_title, index, paras, confidence):
         flags.append("NO_OBVIOUS_EVENT_SIGNAL")
     if counts["decision_paragraphs"] and counts["result_paragraphs"] == 0:
         flags.append("DECISION_WITHOUT_DETECTED_RESULT")
-    if not value_types:
-        flags.append("NO_VALUE_SIGNAL_DETECTED")
-    status = "WARN" if any(x in flags for x in ("POSSIBLE_EXPOSITION_ONLY","NO_OBVIOUS_EVENT_SIGNAL","NO_VALUE_SIGNAL_DETECTED")) else "REVIEW" if flags else "PASS"
+    if (counts["action_paragraphs"] or counts["decision_paragraphs"]) and not late_result:
+        flags.append("NO_LATE_CHANGE_SIGNAL")
+    if total_signal_hits >= 4 and concentration >= 0.75:
+        flags.append("SIGNALS_CLUSTERED_IN_ONE_PARAGRAPH")
+    if not value_types: flags.append("NO_VALUE_SIGNAL_DETECTED")
+    hard_warn = {"POSSIBLE_EXPOSITION_ONLY","NO_OBVIOUS_EVENT_SIGNAL","NO_VALUE_SIGNAL_DETECTED",
+                 "NO_LATE_CHANGE_SIGNAL","SIGNALS_CLUSTERED_IN_ONE_PARAGRAPH"}
+    status = "WARN" if hard_warn.intersection(flags) else "REVIEW" if flags else "PASS"
     return {
-        "scene_id": f"{chapter_title}_SC{index:02d}", "chapter": chapter_title,
-        "boundary_confidence": confidence, "paragraphs": len(paras), "characters": chars,
-        "value_candidates": value_types, "counts": counts, "flags": flags, "status": status,
-        "evidence": {
-            "action": evidence(paras, ACTION_RE), "block": evidence(paras, BLOCK_RE),
-            "decision": evidence(paras, DECISION_RE), "result": evidence(paras, RESULT_RE),
-            "emotion": evidence(paras, EMOTION_RE), "information": evidence(paras, INFO_RE),
-            "relationship": evidence(paras, RELATION_RE), "payoff": evidence(paras, PAYOFF_RE),
-        },
-        "fingerprint": fingerprint(body),
-        "excerpt": body[:360],
-    }
+        "scene_id":f"{chapter_title}_SC{index:02d}", "chapter":chapter_title,
+        "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
+        "primary_role_candidate":primary_role, "role_candidates":role_candidates,
+        "value_candidates":value_types, "arc_signals":arc, "counts":counts,
+        "flags":flags, "status":status,
+        "evidence":{
+            "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
+            "decision":evidence(paras,DECISION_RE), "result":evidence(paras,RESULT_RE),
+            "emotion":evidence(paras,EMOTION_RE), "information":evidence(paras,INFO_RE),
+            "relationship":evidence(paras,RELATION_RE), "payoff":evidence(paras,PAYOFF_RE)},
+        "fingerprint":fingerprint(body), "excerpt":body[:360]}
 
 def overlap_ratio(a, b):
     ta, tb = set(TOKEN_RE.findall(a)), set(TOKEN_RE.findall(b))
@@ -124,31 +154,51 @@ def overlap_ratio(a, b):
 def audit_text(text):
     all_scenes, chapters = [], []
     for title, body in split_chapters(text):
-        scenes = [scene_audit(title, i+1, p, c) for i, (p,c) in enumerate(split_scenes(body))]
-        for s in scenes:
-            s["_body_for_compare"] = s["excerpt"]
-        chapters.append({"title": title, "scene_count": len(scenes)})
+        scenes = [scene_audit(title,i+1,p,c) for i,(p,c) in enumerate(split_scenes(body))]
+        for s in scenes: s["_body_for_compare"] = s["excerpt"]
+        chapters.append({"title":title,"scene_count":len(scenes)})
         all_scenes.extend(scenes)
-    repeat_warnings = []
-    for i in range(1, len(all_scenes)):
-        a, b = all_scenes[i-1], all_scenes[i]
-        ratio = overlap_ratio(a["_body_for_compare"], b["_body_for_compare"])
-        if ratio >= 0.42:
-            repeat_warnings.append({"left":a["scene_id"],"right":b["scene_id"],"token_overlap":round(ratio,3),"status":"REVIEW"})
+    repeat_warnings, exact_duplicates, role_runs = [], [], []
+    for i in range(1,len(all_scenes)):
+        a,b = all_scenes[i-1],all_scenes[i]
+        ratio = overlap_ratio(a["_body_for_compare"],b["_body_for_compare"])
+        if a["fingerprint"] == b["fingerprint"]:
+            exact_duplicates.append({"left":a["scene_id"],"right":b["scene_id"],"type":"EXACT_SCENE_DUPLICATE"})
+            b["flags"].append("EXACT_SCENE_DUPLICATE")
+            b["status"] = "WARN"
+        elif ratio >= 0.42:
+            repeat_warnings.append({"left":a["scene_id"],"right":b["scene_id"],
+                                    "token_overlap":round(ratio,3),"status":"REVIEW"})
             b["flags"].append("ADJACENT_SCENE_TEXT_OVERLAP")
             if b["status"] == "PASS": b["status"] = "REVIEW"
-    for s in all_scenes: s.pop("_body_for_compare", None)
+    run_start = 0
+    while run_start < len(all_scenes):
+        role = all_scenes[run_start]["primary_role_candidate"]
+        run_end = run_start + 1
+        while run_end < len(all_scenes) and role != "undetermined" and all_scenes[run_end]["primary_role_candidate"] == role:
+            run_end += 1
+        if role != "undetermined" and run_end-run_start >= 3:
+            ids = [x["scene_id"] for x in all_scenes[run_start:run_end]]
+            role_runs.append({"role_candidate":role,"scene_ids":ids,"status":"REVIEW"})
+            for s in all_scenes[run_start:run_end]:
+                s["flags"].append("THREE_PLUS_SCENES_SAME_ROLE_CANDIDATE")
+                if s["status"] == "PASS": s["status"] = "REVIEW"
+        run_start = run_end
+    for s in all_scenes: s.pop("_body_for_compare",None)
     counts = Counter(s["status"] for s in all_scenes)
     return {
-        "engine":"SAE", "version":VERSION, "mode":"heuristic_screening_not_literary_scoring",
+        "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
         "summary":{"chapters":len(chapters),"scenes":len(all_scenes),"status_counts":dict(counts),
-                   "repeat_warnings":len(repeat_warnings)},
-        "chapters":chapters, "scenes":all_scenes, "repeat_warnings":repeat_warnings,
+                   "repeat_warnings":len(repeat_warnings),"exact_duplicates":len(exact_duplicates),
+                   "same_role_runs":len(role_runs)},
+        "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
+        "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
+                       "场景角色和推进弧线由词项位置推测，不是语义理解。",
                        "未标记的场景边界可能无法准确识别；低置信度场景不得视为通过。",
+                       "同类场景连续出现只是疲劳候选，不代表必然重复或无聊。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
-                       "本报告不是小说总分，也不能替代独立盲读。"]
-    }
+                       "本报告不是小说总分，也不能替代独立盲读。"]}
 
 def markdown_report(report):
     s = report["summary"]

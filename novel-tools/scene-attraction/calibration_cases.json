@@ -1,0 +1,48 @@
+{
+  "corpus_version": "seed-1",
+  "purpose": "Human-labelled synthetic calibration seed for lexical state-delta repeat screening. Labels describe the supplied pair, not literary quality.",
+  "cases": [
+    {
+      "id": "P01_info_same_evidence_chain",
+      "expected_repeat": true,
+      "left": "调查员查明北岸仓库的交易流水来自假账本，编号A17与转运单吻合。",
+      "right": "审计组证实北岸仓库交易流水对应假账本，编号A17与转运单一致。",
+      "rationale": "同一信息增量：假账本、北岸仓库交易流水、编号A17和转运单互相印证。"
+    },
+    {
+      "id": "P02_resource_same_asset",
+      "expected_repeat": true,
+      "left": "商会拿到黑松矿区的采矿许可证，许可证编号K82归入周家名下。",
+      "right": "矿主夺回黑松矿区采矿许可证，许可证编号K82重新登记在周家名下。",
+      "rationale": "同一资源增量：同一矿区许可证及编号、归属变化。"
+    },
+    {
+      "id": "P03_info_same_identity_reveal",
+      "expected_repeat": true,
+      "left": "警方识破白鹭码头的假身份，确认船员证件编号M41属于失踪船长。",
+      "right": "港务局认出白鹭码头的伪造身份，证实船员证件编号M41对应失踪船长。",
+      "rationale": "同一信息增量：同一身份、证件编号与失踪船长关联。"
+    },
+    {
+      "id": "N01_info_different_objects",
+      "expected_repeat": false,
+      "left": "法医确认死者血型为AB型，骨骼旧伤来自十年前事故。",
+      "right": "考古队查明青铜鼎铸造年代为战国，铭文来自南方作坊。",
+      "rationale": "同属信息变化，但对象和结果不同。"
+    },
+    {
+      "id": "N02_same_person_place_different_risk",
+      "expected_repeat": false,
+      "left": "罗青陷入绝境，河西仓库的通道被爆炸碎石封死。",
+      "right": "罗青成功脱险，河西仓库的火势被消防队彻底扑灭。",
+      "rationale": "人物和地点相同，但风险变化方向与对象结果不同；仅共享人名地点不应判重复。"
+    },
+    {
+      "id": "N03_same_dimension_different_relationship",
+      "expected_repeat": false,
+      "left": "两家商会正式结盟，共同经营南港的粮食航线。",
+      "right": "兄弟二人决裂，分割祖宅和旧工厂的产权。",
+      "rationale": "都是关系维度变化，但关系对象与变化结果不同。"
+    }
+  ]
+}

@@ -310,9 +310,41 @@ def state_delta_fingerprint(scene):
     }
 
 
+def shared_anchor_spans(left_text, right_text, min_span=4):
+    """Return independent exact text spans shared by two change quotes.
+
+    Unlike overlapping character n-grams, spans are non-overlapping in both
+    quotes, so one place/name cannot masquerade as several independent anchors.
+    """
+    matcher = difflib.SequenceMatcher(None, left_text, right_text, autojunk=False)
+    blocks = []
+    for block in matcher.get_matching_blocks():
+        if block.size < min_span:
+            continue
+        phrase = left_text[block.a:block.a + block.size].strip(" ，。；：、！？（）()")
+        if len(phrase) < min_span:
+            continue
+        if (phrase in CHANGE_ANCHOR_STOP or ACTION_RE.search(phrase)
+                or RESULT_RE.search(phrase)
+                or any(pattern.search(phrase) for pattern in STATE_CHANGE_PATTERNS.values())):
+            continue
+        blocks.append((block.a, block.b, block.size, phrase))
+    blocks.sort(key=lambda item: (-item[2], item[0], item[1]))
+    selected = []
+    for candidate in blocks:
+        a0, b0, size, phrase = candidate
+        if any(not (a0 + size <= a1 or a0 >= a1 + n)
+               or not (b0 + size <= b1 or b0 >= b1 + n)
+               for a1, b1, n, _ in selected):
+            continue
+        selected.append(candidate)
+    selected.sort(key=lambda item: item[0])
+    return [item[3] for item in selected]
+
+
 def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
                                   min_chars=260, dimension_threshold=0.8):
-    """Compare state increments within one chapter; names/places alone never suffice."""
+    """Compare state increments within one chapter using independent shared spans."""
     found = []
     for i, left in enumerate(chapter_scenes):
         lf = left.get("state_delta_fingerprint", {})
@@ -334,8 +366,10 @@ def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
                 for b in rf.get("entries", []):
                     if a["dimension"] != b["dimension"]:
                         continue
-                    shared = sorted(set(a["anchors"]) & set(b["anchors"]))
-                    if len(shared) < 2 or not any(len(x) >= 4 for x in shared):
+                    shared = shared_anchor_spans(a.get("quote", ""), b.get("quote", ""))
+                    # Require two independent matched spans. Overlapping n-grams
+                    # from one person/place phrase do not count as separate evidence.
+                    if len(shared) < 2:
                         continue
                     score = (len(shared), sum(map(len, shared)))
                     if best is None or score > best[0]:

@@ -7,9 +7,9 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 REQ_D = ("id", "character", "want", "stakes", "cost", "strategy", "active_chapters")
-REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence")
+REQ_A = ("id", "desire_id", "chapter", "action", "immediate_result", "evidence_quote", "state_before", "state_after", "state_before_evidence", "state_after_evidence", "dramatic_consequence", "consequence_evidence")
 TOP_ARRAYS = ("characters", "desires", "actions", "conflicts")
 
 
@@ -87,7 +87,7 @@ def validate(data):
         for k in REQ_A:
             if k not in a or a[k] is None or a[k] == "":
                 errors.append(f"actions[{i}] 缺少 {k}")
-        for k in ("id", "desire_id", "action", "immediate_result", "evidence_quote"):
+        for k in ("id", "desire_id", "action", "immediate_result", "evidence_quote", "dramatic_consequence", "consequence_evidence"):
             if k in a and (not isinstance(a[k], str) or not a[k].strip()):
                 errors.append(f"actions[{i}].{k} 必须是非空字符串")
         if isinstance(a.get("id"), str) and a["id"].strip():
@@ -106,6 +106,14 @@ def validate(data):
                 errors.append(f"actions[{i}].{evidence_key} 必须是非空正文引文")
             elif len(norm(evidence)) < 8:
                 errors.append(f"actions[{i}].{evidence_key} 去空白后至少需要 8 个字符")
+        consequence = a.get("dramatic_consequence")
+        if not isinstance(consequence, str) or not consequence.strip():
+            errors.append(f"actions[{i}].dramatic_consequence 必须说明行动造成的持续剧情变化")
+        consequence_quote = a.get("consequence_evidence")
+        if not isinstance(consequence_quote, str) or not consequence_quote.strip():
+            errors.append(f"actions[{i}].consequence_evidence 必须引用正文中的后果")
+        elif len(norm(consequence_quote)) < 8:
+            errors.append(f"actions[{i}].consequence_evidence 去空白后至少需要 8 个字符")
         before_ev, after_ev = a.get("state_before_evidence"), a.get("state_after_evidence")
         if isinstance(before_ev, str) and isinstance(after_ev, str) and norm(before_ev) and norm(before_ev) == norm(after_ev):
             errors.append(f"actions[{i}] 行动前后状态证据完全相同，不能证明状态发生变化")
@@ -183,6 +191,32 @@ def audit(data, manuscript_text):
         if before_ev and after_ev and before_ev == after_ev:
             findings.append({"level": "BLOCKER", "code": "STATE_EVIDENCE_IDENTICAL", "ref": a.get("id"),
                              "message": "行动前后使用同一段正文证据，无法锚定状态变化"})
+
+    # Dramatic consequence: distinct from the immediate result, it records what
+    # remains changed in the story after the action. This is a text-presence check,
+    # not semantic causality verification.
+    used_consequence_evidence = {}
+    for a in data.get("actions", []):
+        if not isinstance(a, dict):
+            continue
+        quote = norm(a.get("consequence_evidence"))
+        ref = a.get("id")
+        if len(quote) < 8:
+            findings.append({"level": "BLOCKER", "code": "CONSEQUENCE_EVIDENCE_TOO_SHORT", "ref": ref,
+                             "message": "持续剧情后果引文过短，不能定位正文"})
+        elif quote not in manuscript_norm:
+            findings.append({"level": "BLOCKER", "code": "CONSEQUENCE_EVIDENCE_NOT_FOUND", "ref": ref,
+                             "message": "持续剧情后果引文在正文中找不到；不能确认正文写出了这项后果"})
+        elif quote in used_consequence_evidence:
+            findings.append({"level": "WARN", "code": "CONSEQUENCE_EVIDENCE_REUSED", "ref": ref,
+                             "message": "多条行动复用了同一段持续后果证据：" + str(used_consequence_evidence[quote])})
+        else:
+            used_consequence_evidence[quote] = ref
+        consequence = norm(a.get("dramatic_consequence"))
+        immediate = norm(a.get("immediate_result"))
+        if consequence and immediate and consequence == immediate:
+            findings.append({"level": "WARN", "code": "CONSEQUENCE_EQUALS_RESULT", "ref": ref,
+                             "message": "持续剧情后果与即时结果完全相同；检查是否只登记了动作结果，没有登记后续局势变化"})
 
     # Track state transitions per desire. The same tracked dimension must carry
     # forward from one action's after-state into the next action's before-state.
@@ -270,13 +304,13 @@ def audit(data, manuscript_text):
                        "引文命中只证明登记内容出现在正文，不证明行动有戏剧价值。",
                        "8 字门槛只是过滤过短引文，不证明引文能代表完整行动。",
                        "状态引文命中只证明文字出现在正文，不证明语义支持登记状态或行动因果。",
-                       "本工具不复制 ULF 事实/因果账本；语义因果仍由 ULF 既有审计及人工盲读处理。",
+                       "持续后果引文只证明相关文字出现，不证明该后果确由行动造成。",\n                       "本工具不复制 ULF 事实/因果账本；语义因果仍由 ULF 既有审计及人工盲读处理。",
                        "不替代 ULF 的事实、因果、知识、感知与连续性审计。",
                        "本报告不得单独作为发布通过或文学质量评分。"]}
 
 
 def main():
-    p = argparse.ArgumentParser(description="Desire Engine v1.2.0")
+    p = argparse.ArgumentParser(description="Desire Engine v1.3.0")
     s = p.add_subparsers(dest="cmd", required=True)
     v = s.add_parser("validate")
     v.add_argument("input")

@@ -51,22 +51,46 @@ def split_chapters(text: str):
     if current: chapters.append((title, "\n".join(current).strip()))
     return [(t, b) for t, b in chapters if b.strip()] or [("全文", text.strip())]
 
-def split_scenes(chapter_text: str):
-    """Split only on explicit separators or strong transitions; never invent certainty."""
+def split_scenes_detailed(chapter_text: str):
+    """Return conservative scene groups with evidence for each incoming boundary."""
     paras = [p.strip() for p in re.split(r"\n\s*\n", chapter_text) if p.strip()]
-    if not paras: return []
-    groups, current, confidence = [], [], "LOW"
+    if not paras:
+        return []
+    groups, current = [], []
+    incoming = {"confidence": "LOW", "type": "chapter_start",
+                "cue": "章节起点；正文没有显式场景边界证据"}
     for p in paras:
         explicit = bool(SCENE_MARK_RE.match(p))
-        transition = bool(TRANSITION_RE.search(p)) and len(current) >= 3
+        shift = TRANSITION_RE.search(p)
+        time_shift = TIME_SHIFT_RE.search(p)
+        location_shift = LOCATION_SHIFT_RE.search(p)
+        # A vague time phrase alone is not enough to split a scene.
+        transition = len(current) >= 3 and (bool(shift) or
+                     (bool(time_shift) and bool(location_shift)))
         if explicit or transition:
-            if current: groups.append((current, confidence))
-            current, confidence = [], ("HIGH" if explicit else "MEDIUM")
-            if explicit: continue
+            if current:
+                groups.append((current, incoming))
+            if explicit:
+                incoming = {"confidence": "HIGH", "type": "explicit_separator",
+                            "cue": p[:100]}
+                current = []
+                continue
+            cue_parts = []
+            if shift: cue_parts.append(shift.group(0))
+            if time_shift: cue_parts.append(time_shift.group(0))
+            if location_shift: cue_parts.append(location_shift.group(0))
+            incoming = {"confidence": "MEDIUM", "type": "textual_transition",
+                        "cue": "；".join(cue_parts) or p[:100]}
         current.append(p)
-    if current: groups.append((current, confidence))
-    # A single unmarked chapter is intentionally labelled low-confidence.
+    if current:
+        groups.append((current, incoming))
     return groups
+
+
+def split_scenes(chapter_text: str):
+    """Backward-compatible two-field view; use split_scenes_detailed for audits."""
+    return [(paras, boundary["confidence"])
+            for paras, boundary in split_scenes_detailed(chapter_text)]
 
 def evidence(paras, regex, limit=2):
     out = []
@@ -80,7 +104,8 @@ def fingerprint(text):
     compact = re.sub(r"\s+", "", text)
     return hashlib.sha1(compact.encode("utf-8")).hexdigest()[:12]
 
-def scene_audit(chapter_title, index, paras, confidence):
+def scene_audit(chapter_title, chapter_index, index, paras, boundary):
+    confidence = boundary["confidence"]
     body = "\n\n".join(paras)
     chars = len(re.sub(r"\s", "", body))
     patterns = {
@@ -134,7 +159,8 @@ def scene_audit(chapter_title, index, paras, confidence):
                  "NO_LATE_CHANGE_SIGNAL","SIGNALS_CLUSTERED_IN_ONE_PARAGRAPH"}
     status = "WARN" if hard_warn.intersection(flags) else "REVIEW" if flags else "PASS"
     return {
-        "scene_id":f"{chapter_title}_SC{index:02d}", "chapter":chapter_title,
+        "scene_id":f"CH{chapter_index:03d}_SC{index:03d}", "chapter":chapter_title,
+        "chapter_index":chapter_index, "boundary_evidence":boundary,
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "arc_signals":arc, "counts":counts,
@@ -153,14 +179,19 @@ def overlap_ratio(a, b):
 
 def audit_text(text):
     all_scenes, chapters = [], []
-    for title, body in split_chapters(text):
-        scenes = [scene_audit(title,i+1,p,c) for i,(p,c) in enumerate(split_scenes(body))]
+    for chapter_index, (title, body) in enumerate(split_chapters(text), 1):
+        scenes = [scene_audit(title, chapter_index, i+1, p, boundary)
+                  for i, (p, boundary) in enumerate(split_scenes_detailed(body))]
         for s in scenes: s["_body_for_compare"] = s["excerpt"]
-        chapters.append({"title":title,"scene_count":len(scenes)})
+        chapters.append({"chapter_index":chapter_index,"title":title,"scene_count":len(scenes)})
         all_scenes.extend(scenes)
     repeat_warnings, exact_duplicates, role_runs = [], [], []
+    # Adjacent text comparison is chapter-local: chapter endings must not bleed
+    # into the next chapter's opening scene.
     for i in range(1,len(all_scenes)):
         a,b = all_scenes[i-1],all_scenes[i]
+        if a["chapter_index"] != b["chapter_index"]:
+            continue
         ratio = overlap_ratio(a["_body_for_compare"],b["_body_for_compare"])
         if a["fingerprint"] == b["fingerprint"]:
             exact_duplicates.append({"left":a["scene_id"],"right":b["scene_id"],"type":"EXACT_SCENE_DUPLICATE"})
@@ -171,19 +202,26 @@ def audit_text(text):
                                     "token_overlap":round(ratio,3),"status":"REVIEW"})
             b["flags"].append("ADJACENT_SCENE_TEXT_OVERLAP")
             if b["status"] == "PASS": b["status"] = "REVIEW"
-    run_start = 0
-    while run_start < len(all_scenes):
-        role = all_scenes[run_start]["primary_role_candidate"]
-        run_end = run_start + 1
-        while run_end < len(all_scenes) and role != "undetermined" and all_scenes[run_end]["primary_role_candidate"] == role:
-            run_end += 1
-        if role != "undetermined" and run_end-run_start >= 3:
-            ids = [x["scene_id"] for x in all_scenes[run_start:run_end]]
-            role_runs.append({"role_candidate":role,"scene_ids":ids,"status":"REVIEW"})
-            for s in all_scenes[run_start:run_end]:
-                s["flags"].append("THREE_PLUS_SCENES_SAME_ROLE_CANDIDATE")
-                if s["status"] == "PASS": s["status"] = "REVIEW"
-        run_start = run_end
+    # Same-role runs are also chapter-local; each chapter starts a fresh run.
+    by_chapter = {}
+    for scene in all_scenes:
+        by_chapter.setdefault(scene["chapter_index"], []).append(scene)
+    for chapter_index, chapter_scenes in by_chapter.items():
+        run_start = 0
+        while run_start < len(chapter_scenes):
+            role = chapter_scenes[run_start]["primary_role_candidate"]
+            run_end = run_start + 1
+            while (run_end < len(chapter_scenes) and role != "undetermined"
+                   and chapter_scenes[run_end]["primary_role_candidate"] == role):
+                run_end += 1
+            if role != "undetermined" and run_end-run_start >= 3:
+                ids = [x["scene_id"] for x in chapter_scenes[run_start:run_end]]
+                role_runs.append({"chapter_index":chapter_index,"role_candidate":role,
+                                  "scene_ids":ids,"status":"REVIEW"})
+                for scene in chapter_scenes[run_start:run_end]:
+                    scene["flags"].append("THREE_PLUS_SCENES_SAME_ROLE_CANDIDATE")
+                    if scene["status"] == "PASS": scene["status"] = "REVIEW"
+            run_start = run_end
     for s in all_scenes: s.pop("_body_for_compare",None)
     counts = Counter(s["status"] for s in all_scenes)
     return {
@@ -214,7 +252,7 @@ def markdown_report(report):
         arc = x.get("arc_signals", {})
         lines += [
             f"## {x['scene_id']} [{x['status']}]", "",
-            f"- 边界置信度：{x['boundary_confidence']}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
+            f"- 边界置信度：{x['boundary_confidence']}；边界证据：{x['boundary_evidence'].get('cue','无')}；字数（去空白字符）：{x['characters']}；段落：{x['paragraphs']}",
             f"- 主要场景功能候选：{x.get('primary_role_candidate','未识别')}；其他候选：{', '.join(x.get('role_candidates',[])) or '无'}",
             f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
             f"- 推进信号：前段压力={arc.get('early_pressure_detected',False)}；中段行动={arc.get('middle_action_detected',False)}；后段变化={arc.get('late_change_signal_detected',False)}；信号集中度={arc.get('signal_concentration',0)}",
@@ -234,7 +272,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.0 场景引力正文审计（仅标准库）")
+    ap = argparse.ArgumentParser(description="SAE v1.2 场景引力正文审计（仅标准库）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--json-out", default="sae-report.json")
     ap.add_argument("--md-out", default="sae-report.md")

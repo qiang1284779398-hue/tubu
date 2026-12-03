@@ -570,6 +570,22 @@ def audit_text(text):
                 later["flags"].append("NONADJACENT_SCENE_PATTERN_REPEAT")
             if later["status"] == "PASS":
                 later["status"] = "REVIEW"
+    # Chapter-local state-delta repeat screening; never joins separate chapters.
+    state_delta_repeat_warnings = []
+    by_chapter = {}
+    for scene in all_scenes:
+        scene["state_delta_fingerprint"] = state_delta_fingerprint(scene)
+        by_chapter.setdefault(scene["chapter_index"], []).append(scene)
+    for chapter_scenes in by_chapter.values():
+        found = state_delta_repeat_candidates(chapter_scenes)
+        state_delta_repeat_warnings.extend(found)
+        scene_by_id = {x["scene_id"]: x for x in chapter_scenes}
+        for item in found:
+            later = scene_by_id[item["right"]]
+            if item["flag"] not in later["flags"]:
+                later["flags"].append(item["flag"])
+            if later["status"] == "PASS":
+                later["status"] = "REVIEW"
     # Same-role runs are also chapter-local; each chapter starts a fresh run.
     by_chapter = {}
     for scene in all_scenes:
@@ -599,9 +615,11 @@ def audit_text(text):
                    "repeat_warnings":len(repeat_warnings),
                    "nonadjacent_repeat_warnings":len(nonadjacent_repeat_warnings),
                    "exact_duplicates":len(exact_duplicates),
-                   "same_role_runs":len(role_runs)},
+                   "same_role_runs":len(role_runs),
+                   "state_delta_repeat_warnings":len(state_delta_repeat_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
+        "state_delta_repeat_warnings":state_delta_repeat_warnings,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -660,7 +678,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.7 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.8 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

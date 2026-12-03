@@ -27,7 +27,7 @@ jobs:
         working-directory: novel-tools/scene-attraction
         env:
           SAE_DISABLE_OPTIONAL: "1"
-        run: python calibrate.py
+        run: python calibrate.py --strict
       - name: Install optional NLP enhancements
         run: python -m pip install -r novel-tools/scene-attraction/requirements-enhanced.txt
       - name: Unit tests (enhanced mode)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.5: conservative, evidence-first scene attraction audit."""
+"""SAE v1.7: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -549,6 +549,7 @@ def markdown_report(report):
             f"- 主要场景功能候选：{x.get('primary_role_candidate','未识别')}；其他候选：{', '.join(x.get('role_candidates',[])) or '无'}",
             f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
             f"- 明确状态变化：{', '.join(x.get('state_change_dimensions',[])) or '未检测到（不等于剧情没有变化）'}",
+            f"- 后续行为佐证维度：{', '.join(k for k, hits in x.get('state_change_followthrough',{}).items() if any(h['corroborated'] for h in hits)) or '未检测到（不等于变化无效）'}",
             f"- 推进信号：前段压力={arc.get('early_pressure_detected',False)}；中段行动={arc.get('middle_action_detected',False)}；后段变化={arc.get('late_change_signal_detected',False)}；信号集中度={arc.get('signal_concentration',0)}",
             f"- 风险：{', '.join(x['flags']) or '无'}", "",
             "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""

@@ -1,0 +1,3 @@
+sample_id,condition,pair_id,manuscript_path
+baseline_01,baseline,task_01,./samples/baseline_01.txt
+challenger_01,challenger,task_01,./samples/challenger_01.txt

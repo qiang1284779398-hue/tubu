@@ -144,3 +144,30 @@ python reader_benchmark.py ratings.csv --key condition-key.csv --json-out report
 输出各条件均值/中位数、读者与样本数，以及同一评审对配对样本的胜/平/负和均值差。统计仅为描述性结果，不做显著性检验，不自动宣称哪个系统更好。建议至少 3 名独立评审；正式比较尽量 5 名以上，样本要跨题材、随机顺序，且保留未参与调参的最终盲测集。
 
 **硬边界：** 此工具不读取正文、不自动判断好看；它只整理真实读者盲评。不要把 Desire Engine 的字段分数当作读者分数，也不要用同一批盲测样本反复调参后再称为独立验证。
+
+
+## Blind preparation v0.2.0（匿名样本准备）
+
+准备清单 `manifest.csv`，每行一篇正文：
+
+```csv
+sample_id,condition,pair_id,manuscript_path
+baseline_01,baseline,task_01,./samples/baseline_01.txt
+challenger_01,challenger,task_01,./samples/challenger_01.txt
+baseline_02,baseline,task_02,./samples/baseline_02.txt
+challenger_02,challenger,task_02,./samples/challenger_02.txt
+```
+
+每个 `pair_id` 必须恰好有两篇、来自两个不同条件；同一 pair 表示同一题材/同一写作任务下的配对正文。运行：
+
+```bash
+python blind_prepare.py manifest.csv --blind-dir blind-samples --key-out condition-key.csv
+```
+
+程序把正文复制成随机编号文件（例如 `A13F9C.txt`），并将版本、原样本 ID、配对 ID 单独写入 `condition-key.csv`。**只把 `blind-samples/` 交给评审；不要给评审 manifest 或 condition-key。** 评审完成并锁定评分表后，才将解盲表交给统计程序：
+
+```bash
+python reader_benchmark.py ratings.csv --key condition-key.csv
+```
+
+注意：匿名文件名不等于内容匿名。正文若包含作者自称、版本名、系统提示语、特殊格式或其他可识别线索，仍可能暴露来源；交给评审前必须人工检查。工具不会擅自改写正文，以免破坏原文。样本随机编号不代表随机分配阅读顺序；正式盲测还应另外随机打乱评审看到的文件顺序，并让同一评审不要总是先读同一条件。

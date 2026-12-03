@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile
-        run: python -m py_compile novel-tools/desire-engine/desire_engine.py novel-tools/desire-engine/test_desire_engine.py novel-tools/desire-engine/reader_benchmark.py novel-tools/desire-engine/test_reader_benchmark.py
+        run: python -m py_compile novel-tools/desire-engine/desire_engine.py novel-tools/desire-engine/test_desire_engine.py novel-tools/desire-engine/reader_benchmark.py novel-tools/desire-engine/test_reader_benchmark.py novel-tools/desire-engine/blind_prepare.py novel-tools/desire-engine/test_blind_prepare.py
       - name: Unit tests
         working-directory: novel-tools/desire-engine
         run: python -m unittest -v

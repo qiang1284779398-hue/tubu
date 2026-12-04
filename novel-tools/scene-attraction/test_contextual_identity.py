@@ -3,6 +3,7 @@ import unittest
 from contextual_identity import classify_context_relation, event_signature, resolve_local_pronoun_antecedent
 from calibrate_contextual import load_corpus, run_group
 from calibrate_pronouns import load_cases, score
+from calibrate_event_roles import load_cases as load_role_cases, evaluate as evaluate_roles, metrics as role_metrics
 
 
 class ContextualIdentityTests(unittest.TestCase):
@@ -74,6 +75,37 @@ class ContextualIdentityTests(unittest.TestCase):
         r = classify_context_relation("周师傅在门口刷卡进入。", "他随后刷卡进入仓库。")
         self.assertEqual(r["relation"], "same_entity")
         self.assertEqual(r["decision_reason"], "pronoun_has_unique_local_explicit_antecedent")
+
+
+    def test_transfer_recipient_role_resolves_only_with_explicit_cue(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅把卡交给王主任。", "作为接收者，他随后签字。")
+        self.assertEqual(r["status"], "RESOLVED_BY_EXPLICIT_EVENT_ROLE")
+        self.assertEqual(r["selected"]["names"], ["王"])
+
+    def test_transfer_actor_role_resolves_only_with_explicit_cue(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅把卡交给王主任。", "作为交付者，他随后离开。")
+        self.assertEqual(r["status"], "RESOLVED_BY_EXPLICIT_EVENT_ROLE")
+        self.assertEqual(r["selected"]["names"], ["周"])
+
+    def test_transfer_without_role_cue_remains_conflicted(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅将文件递给王主任。", "他随后签字。")
+        self.assertEqual(r["status"], "UNRESOLVED_ROLE_CONFLICT")
+        self.assertIsNone(r["selected"])
+
+    def test_subject_object_order_does_not_force_nearest_person(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅把文件递给王主任，", "他随后签字。")
+        self.assertEqual(r["status"], "UNRESOLVED_ROLE_CONFLICT")
+
+    def test_event_role_calibration_corpus(self):
+        corpus = load_role_cases("event_role_calibration_cases.json")
+        self.assertEqual(len(corpus["frozen_cases"]), 8)
+        self.assertEqual(len(corpus["challenge_cases"]), 4)
+        report = role_metrics(evaluate_roles(corpus["frozen_cases"]))
+        self.assertEqual(report["count"], 8)
 
     def test_pronoun_calibration_corpus_shape_and_metrics(self):
         cases = load_cases("pronoun_calibration_cases.json")

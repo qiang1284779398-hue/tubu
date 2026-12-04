@@ -144,11 +144,12 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
     last_mentions = sorted(mentions, key=lambda x: x["end"], reverse=True)
     nearest = last_mentions[0] if last_mentions else None
     distance = (len(earlier) + pronoun_match.start() - nearest["end"]) if nearest else None
-    candidates = sorted({
+    candidates = [{
         "identity": key,
         "names": sorted({m["name"] for m in values}),
         "last_mention": max(values, key=lambda x: x["end"])["surface"],
-    } for key, values in identities.items(), key=lambda x: x["identity"])
+    } for key, values in identities.items()]
+    candidates.sort(key=lambda x: x["identity"])
     # A distant antecedent is not silently accepted.
     if distance is not None and distance > max_distance:
         status, selected = "UNRESOLVED_TOO_DISTANT", None

@@ -527,7 +527,7 @@ class SceneAttractionTests(unittest.TestCase):
     def test_audit_reports_information_reinterpretation_candidates(self):
         first = "调查员查明维修记录来自旧档案室。" + ("他继续核对档案封存记录和交接手续。" * 20)
         second = "调查员查明维修记录其实来自地下档案柜。" + ("他再次核对档案封存记录和交接手续。" * 20)
-        text = "第一章\\n\\n" + first + "\\n\\n***\\n\\n" + second
+        text = "第一章\n\n" + first + "\n\n***\n\n" + second
         report = audit_text(text)
         self.assertIn("information_reinterpretation_candidates", report)
         self.assertGreaterEqual(report["summary"]["information_reinterpretation_candidates"], 1)

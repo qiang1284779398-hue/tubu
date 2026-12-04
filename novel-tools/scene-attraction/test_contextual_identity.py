@@ -127,33 +127,33 @@ class ContextualIdentityTests(unittest.TestCase):
         self.assertEqual(report["count"], 20)
 
     def test_cross_paragraph_same_surface_is_only_lexical_evidence(self):
-        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n周师傅检查门锁。")
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\n周师傅检查门锁。")
         self.assertEqual(r["boundaries"][0]["status"], "SAME_SURFACE_REAPPEARS")
         self.assertFalse(r["boundaries"][0]["auto_merged"])
 
     def test_cross_paragraph_explicit_alias_is_reported(self):
-        r = audit_cross_paragraph_identity_stability("周师傅（又称老周）走进仓库。\\n老周检查门锁。")
+        r = audit_cross_paragraph_identity_stability("周师傅（又称老周）走进仓库。\n老周检查门锁。")
         self.assertEqual(r["boundaries"][0]["status"], "EXPLICIT_ALIAS_LINK_CANDIDATE")
         self.assertEqual(len(r["boundaries"][0]["explicit_alias_links"]), 1)
 
     def test_cross_paragraph_name_variant_without_alias_stays_unresolved(self):
-        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n老周主任检查门锁。")
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\n老周主任检查门锁。")
         self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_NAME_VARIANT")
 
     def test_cross_paragraph_competing_characters_do_not_resolve_pronoun(self):
-        r = audit_cross_paragraph_identity_stability("周师傅和王主任在门口。\\n他刷卡进入。")
+        r = audit_cross_paragraph_identity_stability("周师傅和王主任在门口。\n他刷卡进入。")
         self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_COMPETING_CHARACTERS")
 
     def test_cross_paragraph_single_candidate_pronoun_stays_unresolved(self):
-        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n他关上门。")
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\n他关上门。")
         self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN")
 
     def test_cross_paragraph_pov_switch_blocks_carryover(self):
-        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n视角转到王主任这边，他打开文件。")
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\n视角转到王主任这边，他打开文件。")
         self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_POV_BOUNDARY")
 
     def test_cross_paragraph_audit_handles_no_identity_evidence(self):
-        r = audit_cross_paragraph_identity_stability("灯亮了。\\n门又关上。")
+        r = audit_cross_paragraph_identity_stability("灯亮了。\n门又关上。")
         self.assertEqual(r["boundaries"][0]["status"], "NO_CROSS_PARAGRAPH_IDENTITY_EVIDENCE")
 
     def test_cross_paragraph_calibration_corpus(self):

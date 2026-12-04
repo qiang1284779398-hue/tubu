@@ -285,13 +285,26 @@ _REINTERPRETATION_SUPPORT_STOP = {
     "这里", "那里", "现场", "地点", "地方", "房间", "大厅", "仓库", "办公室",
     "街道", "道路", "门口", "楼上", "楼下", "公司", "集团", "部门",
 }
+_REINTERPRETATION_GENERIC_VALUE_TERMS = (
+    "档案", "记录", "资料", "信息", "文件", "报告", "证据", "材料",
+    "人员", "地点", "现场", "问题", "事情", "系统", "部门", "公司",
+)
+_REINTERPRETATION_ENGLISH_STOP = {
+    "record", "records", "file", "files", "document", "documents",
+    "information", "evidence", "report", "reports", "person", "people",
+    "place", "location", "company", "department", "system", "thing",
+    "something", "someone", "anyone", "unknown",
+}
 
 
 def _reinterpretation_support_anchors(value, subject=""):
     """Extract phrase-level anchors; do not manufacture evidence from every n-gram."""
     value = str(value or "").strip()
     subject = str(subject or "").strip()
-    anchors = set(re.findall(r"[A-Za-z0-9]{5,}", value.lower()))
+    anchors = {
+        token for token in re.findall(r"[A-Za-z0-9]{5,}", value.lower())
+        if token not in _REINTERPRETATION_ENGLISH_STOP
+    }
     # Split only at explicit separators. A complete distinctive Chinese phrase
     # is one anchor; overlapping fragments are deliberately not counted as extras.
     chunks = re.split(r"[，,。；;：:、|/]+|(?:并且|以及|同时|另外|而且)", value)
@@ -301,6 +314,8 @@ def _reinterpretation_support_anchors(value, subject=""):
         if len(part) < 3 or not re.fullmatch(r"[\u4e00-\u9fff]+", part):
             continue
         if part in _REINTERPRETATION_SUPPORT_STOP or part in subject:
+            continue
+        if any(term in part for term in _REINTERPRETATION_GENERIC_VALUE_TERMS):
             continue
         if re.search(r"(?:先生|女士|小姐|主任|经理|警官|队长|医生|律师|某)$", part):
             continue

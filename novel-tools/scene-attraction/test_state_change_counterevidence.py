@@ -123,5 +123,28 @@ class StateChangeCounterevidenceTests(unittest.TestCase):
         self.assertIn("absence_of_later_trace_is_unverified_not_proof_the_change_did_not_happen", result["limitations"])
 
 
+    def test_same_character_but_different_contract_id_is_not_counterevidence(self):
+        paragraphs = [
+            "罗青拿到合同编号A-7789，合同已经生效。",
+            "罗青确认合同编号B-9912被撤销，款项未到账。",
+        ]
+        changes = {"resource": [{"paragraph": 1, "trigger": "拿到", "quote": paragraphs[0]}]}
+        result = audit_state_change_counterevidence(paragraphs, changes)
+        self.assertEqual(result["candidate_count"], 0)
+
+    def test_same_contract_id_is_reported_as_bound_counterevidence(self):
+        paragraphs = [
+            "罗青拿到合同编号A-7789，合同已经生效。",
+            "罗青确认合同编号A-7789被撤销，款项未到账。",
+        ]
+        changes = {"resource": [{"paragraph": 1, "trigger": "拿到", "quote": paragraphs[0]}]}
+        result = audit_state_change_counterevidence(paragraphs, changes)
+        self.assertEqual(result["candidate_count"], 1)
+        binding = result["candidates"][0]["object_binding"]
+        self.assertTrue(binding["compatible"])
+        self.assertEqual(binding["shared_binding_keys"]["identifier"], ["a-7789"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

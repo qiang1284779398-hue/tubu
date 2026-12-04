@@ -76,6 +76,40 @@ class SemanticCalibrationTests(unittest.TestCase):
             "演员不是本人出演，替身完成动作戏",
         )["matched"])
 
+    def test_contextual_link_requires_same_explicit_referent(self):
+        from semantic_support import contextual_relation_support
+        linked = contextual_relation_support(
+            "档案《北港值班簿》记载钟表慢了七分钟，编号 BK-17。",
+            "复核《北港值班簿》后发现，监控时间其实被人为调整，编号 BK-17。",
+            "钟表慢了七分钟",
+            "监控时间其实被人为调整",
+        )
+        self.assertTrue(linked["matched"])
+        self.assertEqual(linked["status"], "SHARED_REFERENT_AND_CLUE_TYPE")
+        self.assertTrue({"北港值班簿", "BK-17"} & set(linked["shared_referents"]))
+
+    def test_contextual_link_rejects_same_topic_different_record(self):
+        from semantic_support import contextual_relation_support
+        result = contextual_relation_support(
+            "档案《北港值班簿》记载钟表慢了七分钟。",
+            "会议档案《南城设备册》记载时钟停摆，决定更换电池。",
+            "钟表慢了七分钟",
+            "时钟停摆",
+        )
+        self.assertFalse(result["matched"])
+        self.assertEqual(result["status"], "NO_COMPATIBLE_CLUE_TYPE")
+
+    def test_contextual_link_without_referent_stays_unresolved(self):
+        from semantic_support import contextual_relation_support
+        result = contextual_relation_support(
+            "钟表慢了七分钟，守夜人记下偏差。",
+            "监控时间其实被人为修改过。",
+            "钟表慢了七分钟",
+            "监控时间其实被人为修改过",
+        )
+        self.assertFalse(result["matched"])
+        self.assertEqual(result["status"], "NO_SHARED_EXPLICIT_REFERENT")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -244,7 +244,7 @@
       "case_id": "C05",
       "earlier_text": "罗青主任在大厅会面。",
       "later_text": "罗青在大厅会面。",
-      "gold_relation": "unresolved",
+      "gold_relation": "same_entity",
       "category": "alias_not_explicit"
     },
     {

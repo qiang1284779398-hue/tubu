@@ -490,7 +490,8 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
     Later evidence must contain an explicit reinterpretation cue. Earlier evidence
     is searched only in preceding scenes of this chapter. Results are REVIEW only.
     """
-    from semantic_support import (semantic_pair_match_many, split_evidence_sentences,\n                                  contextual_relation_support)
+    from semantic_support import (semantic_pair_match_many, split_evidence_sentences,
+                                  contextual_relation_support)
 
     found = []
     for right_index, reveal in enumerate(chapter_scenes):

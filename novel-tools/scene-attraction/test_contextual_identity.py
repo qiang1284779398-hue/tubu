@@ -1,0 +1,52 @@
+# -*- coding: utf-8 -*-
+import unittest
+from contextual_identity import classify_context_relation, event_signature
+from calibrate_contextual import load_corpus, run_group
+
+
+class ContextualIdentityTests(unittest.TestCase):
+    def test_same_identifier_and_event_is_same_event(self):
+        r = classify_context_relation("设备编号 BK-17 的门禁记录显示刷卡进入",
+                                      "复核 BK-17：门禁记录显示刷卡者进入仓库")
+        self.assertEqual(r["relation"], "same_event")
+
+    def test_same_person_different_event_is_not_same_event(self):
+        r = classify_context_relation("周师傅在门口刷卡进入",
+                                      "周师傅随后接到来电")
+        self.assertEqual(r["relation"], "different_event")
+
+    def test_same_place_does_not_establish_identity(self):
+        r = classify_context_relation("罗青在北岸仓库发现文件",
+                                      "调查员在北岸仓库发现门锁损坏")
+        self.assertEqual(r["relation"], "unresolved")
+
+    def test_pronoun_only_stays_unresolved(self):
+        r = classify_context_relation("老周离开房间", "他随后刷卡进入仓库")
+        self.assertEqual(r["relation"], "unresolved")
+
+    def test_shared_identifier_different_event_is_different_event(self):
+        r = classify_context_relation("设备号 CAM-8 被替换",
+                                      "CAM-8 设备后来被人拆走")
+        self.assertEqual(r["relation"], "different_event")
+
+    def test_explicit_alias_is_same_entity(self):
+        r = classify_context_relation("周师傅（老周）在仓库刷卡进入",
+                                      "老周在仓库刷卡进入")
+        self.assertEqual(r["relation"], "same_entity")
+
+    def test_event_signature_has_auditable_fields(self):
+        sig = event_signature("周师傅在北岸仓库刷卡进入，设备编号 BK-17")
+        self.assertIn("access", sig["event_types"])
+        self.assertIn("BK-17", sig["identifiers"])
+        self.assertIn("北岸", sig["location_mentions"])
+
+    def test_corpus_shape_and_metrics(self):
+        corpus = load_corpus("contextual_calibration_cases.json")
+        self.assertEqual(len(corpus["frozen_cases"]), 30)
+        self.assertEqual(len(corpus["challenge_cases"]), 20)
+        report = run_group(corpus["frozen_cases"])
+        self.assertEqual(report["metrics"]["count"], 30)
+
+
+if __name__ == "__main__":
+    unittest.main()

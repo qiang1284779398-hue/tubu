@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.22.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.25.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
+from contextual_identity import audit_cross_paragraph_identity_stability
 from collections import Counter
 from pathlib import Path
 
@@ -912,6 +913,8 @@ def audit_text(text):
             run_start = run_end
     for s in all_scenes: s.pop("_body_for_compare",None)
     counts = Counter(s["status"] for s in all_scenes)
+    cross_paragraph_identity = audit_cross_paragraph_identity_stability(text)
+    cross_paragraph_status_counts = Counter(x["status"] for x in cross_paragraph_identity["boundaries"])
     return {
         "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
         "analysis_backend":backend_info(),
@@ -936,7 +939,9 @@ def audit_text(text):
                    "information_reinterpretation_directional_cue_found":sum(x.get("directional_support_status") == "DIRECTIONAL_CUE_FOUND" for x in information_reinterpretation_warnings),
                    "information_reinterpretation_anchor_only_no_direction":sum(x.get("directional_support_status") == "ANCHOR_ONLY_NO_DIRECTION" for x in information_reinterpretation_warnings),
                    "information_reinterpretation_no_anchor_or_direction":sum(x.get("directional_support_status") == "NO_ANCHOR_OR_DIRECTION" for x in information_reinterpretation_warnings),
-                   "information_semantic_reinterpretation_candidates":sum(x.get("flag") == "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION" for x in information_reinterpretation_warnings)},
+                   "information_semantic_reinterpretation_candidates":sum(x.get("flag") == "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION" for x in information_reinterpretation_warnings),
+                   "cross_paragraph_identity_boundaries":cross_paragraph_identity["boundary_count"],
+                   "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_"))},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -945,6 +950,7 @@ def audit_text(text):
         "information_atom_delta_candidates":information_atom_delta_warnings,
         "information_atom_coverage":information_atom_coverage_rows,
         "information_reinterpretation_candidates":information_reinterpretation_warnings,
+        "cross_paragraph_identity_audit":cross_paragraph_identity,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -956,6 +962,7 @@ def audit_text(text):
                        "信息价值类型只按显式关系词和范围词分类；新对象/属性/关系/因果/身份/范围均是候选，不代表文学价值或剧情进步。",
                        "信息反向审计只识别显式重新解释词和前场信息原子的词面主体匹配；不证明读者此前形成了某种理解，也不证明新解释真实成立。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
+                       "跨段人物身份审计只显示相邻换行段的显式称谓/别名线索；代词不会跨段自动消解，也不自动合并人物。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
 def markdown_report(report):

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint, state_delta_classes, normalized_state_delta_repeat_candidates
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -379,11 +379,36 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertIn("POSSIBLE_REPEATED_STATE_DELTA", right["flags"])
         self.assertIn(right["status"], {"REVIEW", "WARN"})
 
+    def test_normalized_classes_match_different_surface_objects(self):
+        left = "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。"
+        right = "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。"
+        self.assertIn(("information", "financial_record_discrepancy"), state_delta_classes(left))
+        self.assertIn(("information", "financial_record_discrepancy"), state_delta_classes(right))
+
+    def test_normalized_classes_do_not_collapse_opposite_or_distinct_changes(self):
+        risk_up = "罗青身份暴露，警方已经掌握他的真实姓名。"
+        risk_down = "林岚成功脱险，追捕人员失去了她的行踪。"
+        info = "法医查明死者的真实死亡时间是周二凌晨。"
+        resource = "罗青拿到一辆越野车，获得穿越山路的交通资源。"
+        self.assertNotEqual(set(state_delta_classes(risk_up)), set(state_delta_classes(risk_down)))
+        self.assertTrue(set(state_delta_classes(info)).isdisjoint(state_delta_classes(resource)))
+
+    def test_normalized_repeat_candidate_requires_same_narrow_class(self):
+        left = {"scene_id":"A", "characters":400,
+                "excerpt":"调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。"}
+        middle = {"scene_id":"M", "characters":400, "excerpt":"雨水落在空荡的站台。"}
+        right = {"scene_id":"B", "characters":400,
+                 "excerpt":"审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。"}
+        found = normalized_state_delta_repeat_candidates([left, middle, right])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["matched_transition_classes"][0]["class"],
+                         "financial_record_discrepancy")
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.8.1")
+        self.assertEqual(report["version"], "1.9.0")
 
 if __name__ == "__main__":
     unittest.main()

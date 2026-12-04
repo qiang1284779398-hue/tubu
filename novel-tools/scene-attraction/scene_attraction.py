@@ -947,7 +947,8 @@ def audit_text(text):
                    "cross_paragraph_identity_boundaries":cross_paragraph_identity["boundary_count"],
                    "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_")),
 "identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"],
-                    "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes)},
+                    "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes),
+                    "state_change_later_reversal_candidates":sum(x["state_change_counterevidence"]["later_reversal_candidate_count"] for x in all_scenes)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -1004,6 +1005,9 @@ def markdown_report(report):
         for candidate in x.get("state_change_counterevidence", {}).get("candidates", []):
             lines.append(f"- 反证候选（{candidate['dimension']}）：原段 {candidate['original_paragraph']}「{candidate['original_quote']}」；后段 {candidate['counterevidence_paragraph']}「{candidate['counterevidence_quote']}」")
             lines.append("  - 反向触发=" + candidate["counterevidence_trigger"] + "；共同锚点=" + "、".join(candidate["shared_anchors"]) + "；原变化保留；不自动撤销或改变场景状态")
+            later = candidate.get("later_reversal_candidate")
+            if later:
+                lines.append(f"  - 后续恢复候选：第 {later['paragraph']} 段「{later['quote']}」；触发={later['trigger']}；仍需人工复核，不自动抵消反证")
         for kind, items in x["evidence"].items():
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))

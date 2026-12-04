@@ -193,7 +193,7 @@ class ReinterpretationSupportTests(unittest.TestCase):
             {
                 "scene_id": "CH001_SC001",
                 "characters": 300,
-                "_body_for_compare": "墙上的钟表慢了七分钟。守夜人反复看了一眼表盘。",
+                "_body_for_compare": "墙上的钟表慢了七分钟。守夜人反复看了一眼表盘。设备编号 BK-17。",
             },
             {
                 "scene_id": "CH001_SC002",
@@ -203,7 +203,7 @@ class ReinterpretationSupportTests(unittest.TestCase):
             {
                 "scene_id": "CH001_SC003",
                 "characters": 300,
-                "_body_for_compare": "调查员终于发现，监控时间其实被人为修改过。",
+                "_body_for_compare": "调查员终于发现，监控时间其实被人为修改过。设备编号 BK-17。",
                 "state_delta_fingerprint": {"entries": [{
                     "dimension": "information",
                     "quote": "调查员终于发现，监控时间其实被人为修改过。",
@@ -258,8 +258,8 @@ class ReinterpretationSupportTests(unittest.TestCase):
         self.assertEqual(information_semantic_reinterpretation_candidates(scenes), [])
 
     def test_audit_report_exposes_semantic_candidate_count_and_markdown(self):
-        first = "墙上的钟表慢了七分钟。" + ("守夜人反复看了一眼表盘。" * 30)
-        second = "调查员终于发现，监控时间其实被人为修改过。" + ("他重新核对监控记录。" * 30)
+        first = "墙上的钟表慢了七分钟。设备编号 BK-17。" + ("守夜人反复看了一眼表盘。" * 30)
+        second = "调查员终于发现，监控时间其实被人为修改过。设备编号 BK-17。" + ("他重新核对监控记录。" * 30)
         report = audit_text("第一章\n\n" + first + "\n\n***\n\n" + second)
         self.assertIn("information_semantic_reinterpretation_candidates", report["summary"])
         self.assertGreaterEqual(report["summary"]["information_semantic_reinterpretation_candidates"], 0)

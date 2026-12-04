@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from contextual_identity import audit_cross_paragraph_identity_stability
+from identity_conflicts import audit_identity_attribute_conflicts
 from collections import Counter
 from pathlib import Path
 
@@ -23,7 +24,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.25.0"
+VERSION = "1.26.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -914,6 +915,7 @@ def audit_text(text):
     for s in all_scenes: s.pop("_body_for_compare",None)
     counts = Counter(s["status"] for s in all_scenes)
     cross_paragraph_identity = audit_cross_paragraph_identity_stability(text)
+    identity_attribute_conflicts = audit_identity_attribute_conflicts(text)
     cross_paragraph_status_counts = Counter(x["status"] for x in cross_paragraph_identity["boundaries"])
     return {
         "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
@@ -941,7 +943,8 @@ def audit_text(text):
                    "information_reinterpretation_no_anchor_or_direction":sum(x.get("directional_support_status") == "NO_ANCHOR_OR_DIRECTION" for x in information_reinterpretation_warnings),
                    "information_semantic_reinterpretation_candidates":sum(x.get("flag") == "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION" for x in information_reinterpretation_warnings),
                    "cross_paragraph_identity_boundaries":cross_paragraph_identity["boundary_count"],
-                   "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_"))},
+                   "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_")),
+                   "identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"]},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -951,6 +954,7 @@ def audit_text(text):
         "information_atom_coverage":information_atom_coverage_rows,
         "information_reinterpretation_candidates":information_reinterpretation_warnings,
         "cross_paragraph_identity_audit":cross_paragraph_identity,
+        "identity_attribute_conflict_audit":identity_attribute_conflicts,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -963,6 +967,7 @@ def audit_text(text):
                        "信息反向审计只识别显式重新解释词和前场信息原子的词面主体匹配；不证明读者此前形成了某种理解，也不证明新解释真实成立。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "跨段人物身份审计只显示相邻换行段的显式称谓/别名线索；代词不会跨段自动消解，也不自动合并人物。",
+                       "身份属性冲突审计只比较相邻段中同一明确称谓对应的少数固定字段；冲突只是复核候选，不自动判定身份、合并人物或改变场景状态。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
 def markdown_report(report):
@@ -994,6 +999,16 @@ def markdown_report(report):
         for kind, items in x["evidence"].items():
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))
+        lines.append("")
+    attribute_audit = report.get("identity_attribute_conflict_audit", {})
+    if attribute_audit.get("comparisons"):
+        lines += ["## 固定身份属性冲突候选（保守审计）", "",
+                  f"- 对照记录：{attribute_audit.get('comparison_count', 0)}；冲突候选：{attribute_audit.get('conflict_count', 0)}",
+                  "- 仅比较相邻段落中完全相同的人物称谓和明确固定字段；职务变化、事件角色变化、别名推断均不作为冲突依据。", ""]
+        for item in attribute_audit["comparisons"]:
+            lines.append(f"- 段落 {item['paragraph_pair'][0]} → {item['paragraph_pair'][1]}；人物={item['person_surface']}；状态={item['status']}")
+            for comparison in item["comparisons"]:
+                lines.append(f"  - {comparison['field']}：前段={ '、'.join(comparison['left_values']) }；后段={ '、'.join(comparison['right_values']) }")
         lines.append("")
     identity_audit = report.get("cross_paragraph_identity_audit", {})
     if identity_audit.get("boundaries"):

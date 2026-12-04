@@ -405,9 +405,9 @@ class SceneAttractionTests(unittest.TestCase):
                          "financial_record_discrepancy")
 
     def test_audit_reports_normalized_state_delta_separately(self):
-        first = "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。" + ("他反复核对账目记录，确认审批流程存在问题。") * 12
+        first = "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。" + ("他反复核对账目记录，确认审批流程存在问题。") * 20
         middle = "保安在大厅巡逻，检查门锁和照明设备。" * 12
-        later = "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。" + ("审计人员再次核对付款凭证和入账记录。") * 12
+        later = "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。" + ("审计人员再次核对付款凭证和入账记录。") * 20
         nl = chr(10)
         text = "第一章" + nl + nl + first + nl + nl + "***" + nl + nl + middle + nl + nl + "***" + nl + nl + later
         self.assertIn(("information", "financial_record_discrepancy"), state_delta_classes(first))

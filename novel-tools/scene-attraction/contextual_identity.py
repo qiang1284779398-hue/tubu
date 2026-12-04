@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Conservative entity/event relation candidates for SAE v1.22 (stdlib only)."""
+"""Conservative entity/event relation candidates for SAE v1.24 (stdlib only)."""
 import re
 
 RELATIONS = ("same_entity", "same_event", "different_event", "unresolved")
@@ -138,12 +138,18 @@ def _explicit_transfer_roles(text):
 
 
 def _pronoun_role_cue(prefix):
-    """A role cue must be explicit in the pronoun's own clause."""
+    """Accept only a nearby, explicit role phrase in the pronoun's own clause.
+
+    Earlier clauses may discuss the same event roles; they must not leak into
+    the later pronoun decision. A bare mention of a role noun is insufficient.
+    """
+    clause = re.split(r"[。！？；\\n]", str(prefix or ""))[-1]
+    clause = clause[-48:]
     cues = (
-        (("接收者", "收件人", "受领方"), "recipient"),
-        (("交付者", "递交者", "发送方", "转交者"), "actor"),
+        (r"(?:作为|以).{0,12}(?:接收者|收件人|受领方)", "recipient"),
+        (r"(?:作为|以).{0,12}(?:交付者|递交者|发送方|转交者)", "actor"),
     )
-    found = {role for words, role in cues if any(word in prefix for word in words)}
+    found = {role for pattern, role in cues if re.search(pattern, clause)}
     return next(iter(found)) if len(found) == 1 else None
 
 def resolve_local_pronoun_antecedent(earlier_context, later_context,

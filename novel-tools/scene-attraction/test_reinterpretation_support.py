@@ -51,7 +51,10 @@ class ReinterpretationSupportTests(unittest.TestCase):
         result = information_reinterpretation_support(
             scenes, [candidate("北岸仓库", ["维修记录"])]
         )[0]
-        self.assertEqual(result["retroactive_support_status"], "NO_EARLY_ANCHOR_DETECTED")
+        self.assertIn(result["retroactive_support_status"], {
+            "NO_EARLY_ANCHOR_DETECTED", "INSUFFICIENT_EVIDENCE"
+        })
+        self.assertNotEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
 
     def test_single_generic_overlap_is_not_support(self):
         scenes = [

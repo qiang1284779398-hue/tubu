@@ -6,6 +6,15 @@ It does not resolve entities or understand propositions.
 """
 import re
 
+# Optional POS hints; exact source spans remain the authority.
+try:
+    import os
+    if os.environ.get("SAE_DISABLE_OPTIONAL") == "1":
+        raise ImportError("optional NLP disabled")
+    import jieba.posseg as _jieba_posseg
+except ImportError:
+    _jieba_posseg = None
+
 RELATIONS = [
     ("source", re.compile(r"(?:来自|源于|出自)(?P<value>[^，。；！？]{2,28})")),
     ("actor", re.compile(r"由(?P<value>[^，。；！？]{2,16}?)(?:实施|操作|伪造|更换|修改|签发|刷卡)")),
@@ -326,12 +335,54 @@ def _reinterpretation_support_anchors(value, subject=""):
     return sorted(anchors, key=lambda x: (-len(x), x))
 
 
-def information_reinterpretation_support(chapter_scenes, candidates):
-    """Attach conservative earlier-text support evidence to reinterpretation candidates.
+_REINTERPRETATION_DIRECTION_CUES = re.compile(
+    r"不对劲|不合常理|反常|可疑|说不通|不可能|异常|疑点|不一致|对不上|"
+    r"不符合|有问题|破绽|无法解释|与.{0,12}不符|记录不一致|时间对不上|"
+    r"刻意隐瞒|被篡改|伪造|缺失|被删除|被替换|不该出现|不应该存在|"
+    r"矛盾|漏洞|并非.{0,18}而是|不是.{0,18}而是"
+)
 
-    This is a lexical traceability check only. Missing anchors are not treated as
-    proof of an invalid twist; it may be a delayed reveal or a non-lexical clue.
-    """
+
+def _reinterpretation_directional_cues_near_anchor(body, anchor, max_same_paragraph_distance=180):
+    """Find suspicious/contradictory language in the anchor paragraph or its neighbor."""
+    paragraphs = [p.strip() for p in re.split(r"(?:\r?\n\s*)+", str(body or "")) if p.strip()]
+    if len(paragraphs) <= 1 and len(body or "") > 240:
+        # Flattened source text: sentence windows preserve local proximity.
+        paragraphs = [p.strip() for p in re.split(r"(?<=[。！？!?])", str(body or "")) if p.strip()]
+    found = []
+    for index, paragraph in enumerate(paragraphs):
+        anchor_at = paragraph.find(anchor)
+        if anchor_at < 0:
+            continue
+        anchor_end = anchor_at + len(anchor)
+        for cue_index in range(max(0, index - 1), min(len(paragraphs), index + 2)):
+            cue_paragraph = paragraphs[cue_index]
+            for match in _REINTERPRETATION_DIRECTION_CUES.finditer(cue_paragraph):
+                if cue_index == index:
+                    distance = max(0, max(anchor_at - match.end(), match.start() - anchor_end))
+                    if distance > max_same_paragraph_distance:
+                        continue
+                else:
+                    distance = None
+                found.append({
+                    "cue": match.group(0),
+                    "paragraph_index": cue_index,
+                    "anchor_paragraph_index": index,
+                    "proximity": "same_paragraph" if cue_index == index else "adjacent_paragraph",
+                    "quote": cue_paragraph[max(0, match.start() - 42):min(len(cue_paragraph), match.end() + 42)],
+                    "distance_chars": distance,
+                })
+    unique, seen = [], set()
+    for item in found:
+        key = (item["paragraph_index"], item["cue"], item["quote"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(item)
+    return unique[:12]
+
+
+def information_reinterpretation_support(chapter_scenes, candidates):
+    """Attach earlier-anchor and local directional-cue evidence to reinterpretation candidates."""
     scene_positions = {scene.get("scene_id"): i for i, scene in enumerate(chapter_scenes)}
     enriched = []
     for original in candidates:
@@ -340,10 +391,14 @@ def information_reinterpretation_support(chapter_scenes, candidates):
         if right_pos is None:
             item.update({
                 "retroactive_support_status": "INSUFFICIENT_EVIDENCE",
+                "directional_support_status": "INSUFFICIENT_EVIDENCE",
                 "supporting_scene_ids": [],
                 "supporting_anchor_spans": [],
                 "supporting_quotes": [],
+                "directional_cue_spans": [],
+                "directional_supporting_quotes": [],
                 "support_check_basis": "reveal_scene_not_found_in_chapter_input",
+                "directional_check_basis": "reveal_scene_not_found_in_chapter_input",
             })
             enriched.append(item)
             continue
@@ -351,27 +406,34 @@ def information_reinterpretation_support(chapter_scenes, candidates):
             item.get("later_value", ""), item.get("subject_overlap", [""])[0]
             if item.get("subject_overlap") else ""
         )
+        if _jieba_posseg is not None:
+            # POS-tagged proper-noun candidates supplement phrase anchors; they do not verify identity.
+            for token in _jieba_posseg.cut(str(item.get("later_value", ""))):
+                word, flag = token.word.strip(), token.flag
+                if flag in {"nr", "ns", "nt", "nz"} and len(word) >= 3:
+                    if word not in _REINTERPRETATION_SUPPORT_STOP and not any(
+                        term in word for term in _REINTERPRETATION_GENERIC_VALUE_TERMS
+                    ) and word not in anchors:
+                        anchors.append(word)
+            anchors = sorted(anchors, key=lambda x: (-len(x), x))
         hits = []
         # Search only scenes before the reveal scene, never later scenes or other chapters.
         for scene in chapter_scenes[:right_pos]:
             body = scene.get("_body_for_compare", scene.get("excerpt", ""))
             if not body:
                 continue
-            matched = [anchor for anchor in anchors if anchor in body]
-            for anchor in matched:
+            for anchor in [value for value in anchors if value in body]:
                 quote_at = body.find(anchor)
                 quote = body[max(0, quote_at - 42):min(len(body), quote_at + len(anchor) + 42)]
                 hits.append({
                     "scene_id": scene.get("scene_id", ""),
                     "anchor": anchor,
                     "quote": quote,
+                    "directional_cues": _reinterpretation_directional_cues_near_anchor(body, anchor),
                 })
-        # Keep only distinct, non-overlapping anchors; a single specific phrase
-        # can qualify on its own, while short generic overlaps cannot.
         selected = []
         for hit in sorted(hits, key=lambda x: (-len(x["anchor"]), x["scene_id"])):
-            if any(hit["anchor"] in old["anchor"] or old["anchor"] in hit["anchor"]
-                   for old in selected):
+            if any(hit["anchor"] in old["anchor"] or old["anchor"] in hit["anchor"] for old in selected):
                 continue
             selected.append(hit)
         strong = [hit for hit in selected if len(hit["anchor"]) >= 5]
@@ -381,24 +443,41 @@ def information_reinterpretation_support(chapter_scenes, candidates):
             support_status = "INSUFFICIENT_EVIDENCE"
         else:
             support_status = "NO_EARLY_ANCHOR_DETECTED"
+        directional_hits = [cue for hit in selected for cue in hit.get("directional_cues", [])]
+        if not anchors:
+            directional_status = "INSUFFICIENT_EVIDENCE"
+        elif not selected:
+            directional_status = "NO_ANCHOR_OR_DIRECTION"
+        elif directional_hits:
+            directional_status = "DIRECTIONAL_CUE_FOUND"
+        else:
+            directional_status = "ANCHOR_ONLY_NO_DIRECTION"
         item.update({
             "retroactive_support_status": support_status,
-            "supporting_scene_ids": list(dict.fromkeys(
-                hit["scene_id"] for hit in selected
-            ))[:8],
+            "directional_support_status": directional_status,
+            "supporting_scene_ids": list(dict.fromkeys(hit["scene_id"] for hit in selected))[:8],
             "supporting_anchor_spans": [hit["anchor"] for hit in selected[:8]],
             "supporting_quotes": [
                 {"scene_id": hit["scene_id"], "anchor": hit["anchor"], "quote": hit["quote"]}
                 for hit in selected[:8]
             ],
-            "support_check_basis": (
-                "literal_substring_match_in_same_chapter_before_reveal;"
-                "one_anchor_length_ge_5_or_two_independent_anchors"
+            "directional_cue_spans": list(dict.fromkeys(cue["cue"] for cue in directional_hits))[:8],
+            "directional_supporting_quotes": [
+                {
+                    "scene_id": hit["scene_id"], "anchor": hit["anchor"], "cue": cue["cue"],
+                    "proximity": cue["proximity"], "paragraph_index": cue["paragraph_index"],
+                    "quote": cue["quote"],
+                }
+                for hit in selected for cue in hit.get("directional_cues", [])
+            ][:8],
+            "support_anchor_extractor": (
+                "phrase_anchors_plus_jieba_posseg_proper_noun_candidates"
+                if _jieba_posseg is not None else "phrase_anchors_stdlib"
             ),
-            "support_check_limitation": (
-                "no_anchor_detected_is_not_proof_of_invalid_twist;"
-                "lexical_match_does_not_prove_causal_or_semantic_support"
-            ),
+            "support_check_basis": "literal_substring_match_in_same_chapter_before_reveal;one_anchor_length_ge_5_or_two_independent_anchors",
+            "directional_check_basis": "cue_in_anchor_paragraph_or_adjacent_paragraph;same_paragraph_distance_le_180_chars",
+            "support_check_limitation": "no_anchor_detected_is_not_proof_of_invalid_twist;lexical_match_does_not_prove_causal_or_semantic_support",
+            "directional_check_limitation": "cue_proximity_is_only_a_review_signal_not_semantic_or_causal_validation",
         })
         enriched.append(item)
     return enriched

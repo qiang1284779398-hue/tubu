@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from information_atoms import (information_fact_atoms, information_atom_delta_candidates, information_atom_coverage)
+from information_atoms import (information_fact_atoms, information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates)
 
 
 def scene(scene_id, quote):
@@ -127,6 +127,35 @@ class InformationAtomTests(unittest.TestCase):
             ("new_object_candidate", "no_lexical_subject_match_in_prior_atoms")
         )
 
+    def test_explicit_reframing_of_same_information_is_candidate(self):
+        left = scene("A", "调查员查明维修记录来自旧档案室。")
+        right = scene("B", "调查员查明维修记录其实来自地下档案柜。")
+        found = information_reinterpretation_candidates([left, right])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["flag"], "POSSIBLE_INFORMATION_REINTERPRETATION")
+        self.assertEqual(found[0]["left"], "A")
+        self.assertEqual(found[0]["right"], "B")
+
+    def test_new_information_without_reframing_cue_is_not_candidate(self):
+        left = scene("A", "调查员查明维修记录来自旧档案室。")
+        right = scene("B", "调查员查明维修记录来自地下档案柜。")
+        self.assertEqual(information_reinterpretation_candidates([left, right]), [])
+
+    def test_reframing_cue_on_unrelated_subject_is_not_candidate(self):
+        left = scene("A", "调查员查明维修记录来自旧档案室。")
+        right = scene("B", "调查员查明货运清单其实来自地下档案柜。")
+        self.assertEqual(information_reinterpretation_candidates([left, right]), [])
+
+    def test_explicit_not_but_instead_reframing_is_candidate(self):
+        left = scene("A", "调查员查明维修记录来自旧档案室。")
+        right = scene("B", "调查员查明维修记录并非来自旧档案室而是来自地下档案柜。")
+        found = information_reinterpretation_candidates([left, right])
+        self.assertTrue(found)
+        self.assertEqual(found[0]["relation"], "source")
+
+    def test_reinterpretation_does_not_link_without_prior_scene(self):
+        right = scene("B", "调查员查明维修记录其实来自地下档案柜。")
+        self.assertEqual(information_reinterpretation_candidates([right]), [])
     def test_short_scenes_are_ignored(self):
         left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
         right = scene("CH001_SC003", "调查组证实维修记录来自地下档案柜。")

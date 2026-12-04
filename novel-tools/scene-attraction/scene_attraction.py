@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.13.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.14.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
-from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates
+from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support
 from collections import Counter
 from pathlib import Path
 
@@ -22,7 +22,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -859,7 +859,10 @@ def audit_text(text):
         information_atom_coverage_rows.extend(information_atom_coverage(chapter_scenes))
     information_reinterpretation_warnings = []
     for chapter_scenes in by_chapter.values():
-        information_reinterpretation_warnings.extend(information_reinterpretation_candidates(chapter_scenes))
+        candidates = information_reinterpretation_candidates(chapter_scenes)
+        information_reinterpretation_warnings.extend(
+            information_reinterpretation_support(chapter_scenes, candidates)
+        )
     normalized_state_delta_repeat_warnings = []
     for chapter_scenes in by_chapter.values():
         normalized_inputs = [
@@ -914,7 +917,10 @@ def audit_text(text):
                    "information_atom_partial":sum(x["coverage_status"] == "PARTIAL" for x in information_atom_coverage_rows),
                    "information_atom_new":sum(x["coverage_status"] == "NEW" for x in information_atom_coverage_rows),
                    "information_value_type_counts":dict(Counter(x["information_value_type"] for x in information_atom_coverage_rows)),
-                   "information_reinterpretation_candidates":len(information_reinterpretation_warnings)},
+                   "information_reinterpretation_candidates":len(information_reinterpretation_warnings),
+                   "information_reinterpretation_early_anchor_found":sum(x.get("retroactive_support_status") == "EARLY_ANCHOR_FOUND" for x in information_reinterpretation_warnings),
+                   "information_reinterpretation_no_anchor_detected":sum(x.get("retroactive_support_status") == "NO_EARLY_ANCHOR_DETECTED" for x in information_reinterpretation_warnings),
+                   "information_reinterpretation_insufficient_evidence":sum(x.get("retroactive_support_status") == "INSUFFICIENT_EVIDENCE" for x in information_reinterpretation_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -1024,6 +1030,12 @@ def markdown_report(report):
             lines.append("- " + item["left"] + " → " + item["right"] + "；关系=" + item["relation"] + "；触发线索=" + item["reframing_cue"] + "；主体重合=" + "、".join(item["subject_overlap"]))
             lines.append("  - 前场信息：" + item["evidence"]["earlier_scene_quote"])
             lines.append("  - 后场重解释：" + item["evidence"]["later_scene_quote"])
+            lines.append("  - 前文锚点核验：" + item.get("retroactive_support_status", "INSUFFICIENT_EVIDENCE"))
+            if item.get("supporting_anchor_spans"):
+                lines.append("  - 检出的前文锚点：" + "、".join(item["supporting_anchor_spans"]))
+            for support in item.get("supporting_quotes", [])[:4]:
+                lines.append("  - 支撑片段（" + support["scene_id"] + "）：" + support["quote"].replace("\\n", " "))
+            lines.append("  - 注意：未检出锚点不等于反转无效；该检查仅为同章前文词面匹配。")
         lines.append("")
     if report.get("information_atom_delta_candidates"):
         lines += ["## 信息原子增量候选（词面片段，仅供复核）", ""]

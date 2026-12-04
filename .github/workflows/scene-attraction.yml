@@ -17,7 +17,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile
-        run: python -m py_compile novel-tools/scene-attraction/scene_attraction.py novel-tools/scene-attraction/information_atoms.py novel-tools/scene-attraction/test_scene_attraction.py novel-tools/scene-attraction/test_information_atoms.py novel-tools/scene-attraction/test_reinterpretation_support.py novel-tools/scene-attraction/calibrate.py novel-tools/scene-attraction/calibrate_semantic.py novel-tools/scene-attraction/test_semantic_calibration.py
+        run: python -m py_compile novel-tools/scene-attraction/scene_attraction.py novel-tools/scene-attraction/information_atoms.py novel-tools/scene-attraction/semantic_support.py novel-tools/scene-attraction/test_scene_attraction.py novel-tools/scene-attraction/test_information_atoms.py novel-tools/scene-attraction/test_reinterpretation_support.py novel-tools/scene-attraction/calibrate.py novel-tools/scene-attraction/calibrate_semantic.py novel-tools/scene-attraction/test_semantic_calibration.py
       - name: Unit tests (stdlib fallback)
         working-directory: novel-tools/scene-attraction
         env:

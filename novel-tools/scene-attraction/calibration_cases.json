@@ -1,6 +1,6 @@
 {
-  "corpus_version": "seed-1-plus-challenge-1",
-  "purpose": "Two-tier human-labelled synthetic benchmark: frozen regression gate plus exploratory challenge set. Labels describe the supplied pair, not literary quality.",
+  "corpus_version": "seed-1-plus-challenge-2",
+  "purpose": "Two-tier human-labelled synthetic benchmark: frozen regression gate plus exploratory challenge set. Labels describe supplied pairs, not literary quality. Challenge cases are synthetic hypotheses and need independent blind review before being treated as gold labels.",
   "cases": [
     {
       "id": "P01_info_same_evidence_chain",
@@ -129,6 +129,132 @@
       "left": "警方查明账本上的数字被财务主管涂改，原始金额为八十万。",
       "right": "警方查明账本被盗走，保险柜里只剩空白封皮。",
       "rationale": "共享账本和查明等词，但一场揭示金额篡改，另一场揭示实物失窃。"
+    },
+    {
+      "id": "X13_hidden_fraud_discovery",
+      "expected_repeat": true,
+      "left": "调查组证实甲公司的采购单存在虚报数量，入库签收数量与申报数量对不上。",
+      "right": "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。",
+      "rationale": "隐性重复候选：两场均揭露业务凭证与实际记录不一致的造假事实；对象不同，信息增量类型相近。"
+    },
+    {
+      "id": "X14_hidden_location_exposure",
+      "expected_repeat": true,
+      "left": "警方确认秘密会面的地点已经泄露，监控拍到陌生车辆连续三晚停在附近。",
+      "right": "保密部门查明安全屋的位置已经暴露，门口摄像头记录到不明人员多次踩点。",
+      "rationale": "隐性重复候选：不同地点载体，但都是隐蔽据点被外部人员持续监视。"
+    },
+    {
+      "id": "X15_hidden_authority_gain",
+      "expected_repeat": true,
+      "left": "董事会授予林岚临时签字权，她可以独立批准五十万元以内的采购。",
+      "right": "理事会允许周启代行审批权，他可以单独签发五十万元以内的付款。",
+      "rationale": "隐性重复候选：人物与机构不同，但都是取得同额度的临时独立审批权限。"
+    },
+    {
+      "id": "X16_hidden_loss_of_access",
+      "expected_repeat": true,
+      "left": "系统管理员撤销了罗青的数据库权限，他再也无法读取客户档案。",
+      "right": "门禁中心冻结了林岚的实验室通行资格，她无法继续进入核心样本区。",
+      "rationale": "隐性重复候选：不同访问对象，但都是关键工作区域/系统访问权被撤销。"
+    },
+    {
+      "id": "X17_hidden_betrayal_reveal",
+      "expected_repeat": true,
+      "left": "同伴背叛了罗青，暗中把行动路线交给了追捕者。",
+      "right": "助手出卖了林岚，私下将撤离名单送到了敌对组织手中。",
+      "rationale": "隐性重复候选：关系对象不同，但都是内部人员向对手泄露行动机密。"
+    },
+    {
+      "id": "X18_hidden_danger_escalation",
+      "expected_repeat": true,
+      "left": "罗青被警方盯上，便衣已经掌握他的临时住址和车辆信息。",
+      "right": "林岚遭到安全部门追查，监控人员已经锁定她的落脚点和出行路线。",
+      "rationale": "隐性重复候选：不同人物和追查机构，但都是被追查方掌握行踪并形成现实追踪风险。"
+    },
+    {
+      "id": "X19_hidden_target_switch",
+      "expected_repeat": true,
+      "left": "罗青改变目标，不再寻找失踪的账本，转而追查销毁账本的人。",
+      "right": "林岚改了主意，放弃营救被扣押的证人，开始调查下令扣人的幕后者。",
+      "rationale": "隐性重复候选：表面任务不同，但都是从直接解决事件转为追查幕后责任人。"
+    },
+    {
+      "id": "X20_hidden_partnership_formation",
+      "expected_repeat": true,
+      "left": "两家商会正式结盟，共同承担南港航线的运输成本与风险。",
+      "right": "两支车队结成同盟，联合负责西线货运的费用和安全。",
+      "rationale": "隐性重复候选：不同组织与业务，但都是独立主体建立共同承担成本风险的合作关系。"
+    },
+    {
+      "id": "X21_hidden_threat_removed",
+      "expected_repeat": true,
+      "left": "仓库警报解除，巡逻队确认闯入者已经撤离，现场不再有即时威胁。",
+      "right": "列车危机解除，安保组确认可疑人员已被控制，车厢恢复安全状态。",
+      "rationale": "隐性重复候选：不同场景对象，但都是当前威胁被控制、即时危险消除。"
+    },
+    {
+      "id": "X22_progressive_financial_trace",
+      "expected_repeat": false,
+      "left": "调查员查明第一笔款项由东港分行汇出。",
+      "right": "调查员证实收款账户随后把钱转入一家空壳公司。",
+      "rationale": "递进调查：先定位汇出银行，再追踪下一跳账户，构成资金流向链。"
+    },
+    {
+      "id": "X23_progressive_forgery_chain",
+      "expected_repeat": false,
+      "left": "鉴定师发现合同上的印章是伪造的。",
+      "right": "警方查明伪造印章来自三个月前失窃的刻章机。",
+      "rationale": "递进调查：从文件伪造推进到工具来源，后者增加了新的溯源事实。"
+    },
+    {
+      "id": "X24_progressive_motive_reveal",
+      "expected_repeat": false,
+      "left": "记者确认董事长在会议前收到了匿名威胁信。",
+      "right": "记者进一步查明威胁信是由董事长的私人律师寄出。",
+      "rationale": "递进调查：先发现威胁存在，再确认寄件者身份，信息逐层具体化。"
+    },
+    {
+      "id": "X25_same_dimension_new_resource",
+      "expected_repeat": false,
+      "left": "车队拿到南港三号码头的夜间装卸时段。",
+      "right": "车队获得北区仓库的货物临时保管资格。",
+      "rationale": "同属资源获得，但一个是时段使用权，一个是货物保管资格，权利类型和用途不同。"
+    },
+    {
+      "id": "X26_same_risk_dimension_opposite_direction",
+      "expected_repeat": false,
+      "left": "罗青身份暴露，警方已经掌握他的真实姓名。",
+      "right": "林岚成功脱险，追捕人员失去了她的行踪。",
+      "rationale": "风险维度相同但变化方向相反，一个风险升高，一个风险解除。"
+    },
+    {
+      "id": "X27_same_relationship_dimension_opposite_direction",
+      "expected_repeat": false,
+      "left": "两名合伙人决裂，停止共享账户并解除合作协议。",
+      "right": "两名竞争者开始信任彼此，决定共享情报并联合行动。",
+      "rationale": "关系维度相同，但一场终止合作、一场建立合作，关系变化方向相反。"
+    },
+    {
+      "id": "X28_same_information_type_distinct_facts",
+      "expected_repeat": false,
+      "left": "法医查明死者的真实死亡时间是周二凌晨。",
+      "right": "鉴定师确认古画的真实作者是陈氏第三代传人。",
+      "rationale": "都是查明真相，但事实对象完全不同，不能只按“信息揭露”主题归为重复。"
+    },
+    {
+      "id": "X29_same_person_new_goal_and_resource",
+      "expected_repeat": false,
+      "left": "罗青改变目标，决定先找到失踪的妹妹。",
+      "right": "罗青拿到一辆越野车，获得穿越山路的交通资源。",
+      "rationale": "人物相同但状态变化维度不同：目标转向与资源获得，不是同类增量。"
+    },
+    {
+      "id": "X30_same_surface_action_different_state",
+      "expected_repeat": false,
+      "left": "林岚交出实验室钥匙，主动放弃核心区域的进入权限。",
+      "right": "周启交出完整报告，把调查结果提交给监察委员会。",
+      "rationale": "共享“交出”表面动作，但一场是资源/权限让渡，另一场是信息提交；不能只凭动作词判重复。"
     }
   ]
 }

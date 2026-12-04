@@ -68,8 +68,8 @@ class ResourceRealizationTests(unittest.TestCase):
             "罗青并未拿到门禁卡编号K-7789，权限没有开通。",
             "罗青刷卡编号K-7789，门开了。",
         ]
-        row = self._run(paragraphs)["claims"][0]
-        self.assertEqual(row["status"], "CLAIM_WITHOUT_OPERATIONAL_TRACE")
+        result = self._run(paragraphs)
+        self.assertEqual(result["candidate_count"], 0)
 
     def test_same_scene_scope_and_no_automatic_verdict(self):
         paragraphs = [

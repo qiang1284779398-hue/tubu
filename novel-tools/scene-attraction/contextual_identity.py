@@ -142,7 +142,8 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
         key = root(mention["name"])
         identities.setdefault(key, []).append(mention)
     last_mentions = sorted(mentions, key=lambda x: x["end"], reverse=True)
-    nearest = last_mentions[0] if last_mentions else None
+    all_prior_mentions = _person_mentions(earlier)
+    nearest = last_mentions[0] if last_mentions else (all_prior_mentions[-1] if all_prior_mentions else None)
     distance = (len(earlier) + pronoun_match.start() - nearest["end"]) if nearest else None
     candidates = [{
         "identity": key,

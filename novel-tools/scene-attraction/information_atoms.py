@@ -296,7 +296,7 @@ def _reinterpretation_support_anchors(value, subject=""):
     if re.fullmatch(r".{1,8}(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)", value):
         return sorted(anchors)
     # Chinese candidates are contiguous spans; longer spans are preferred.
-    for length in range(min(8, len(value)), 2, -1):
+    for length in range(min(18, len(value)), 2, -1):
         for start in range(0, len(value) - length + 1):
             part = value[start:start + length]
             if not re.fullmatch(r"[\u4e00-\u9fff]+", part):

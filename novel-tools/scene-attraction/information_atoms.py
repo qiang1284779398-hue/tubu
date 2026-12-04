@@ -230,3 +230,49 @@ def information_value_type(atom, prior_atoms):
     if relation in ("source", "instrument", "location", "identifier"):
         return "new_attribute_candidate", "explicit_attribute_relation"
     return "new_relation_candidate", "explicit_relation_on_lexically_seen_subject"
+
+
+REINTERPRETATION_CUES = re.compile(
+    r"(?:原来|其实|实际上|真正(?:的|是)|并非.{0,18}而是|不是.{0,18}而是|"
+    r"此前.{0,12}(?:误以为|以为)|一直以为|直到.{0,16}才知道|所谓.{0,12}其实)"
+)
+
+
+def information_reinterpretation_candidates(chapter_scenes, min_gap=1, max_gap=8,
+                                             min_chars=260):
+    """Find explicit later reframing cues tied lexically to an earlier information atom."""
+    found = []
+    prior_atoms = []
+    for index, scene in enumerate(chapter_scenes):
+        entries = [e for e in scene.get("state_delta_fingerprint", {}).get("entries", [])
+                   if e.get("dimension") == "information"]
+        current_atoms = ([a for e in entries for a in information_fact_atoms(e.get("quote", ""))]
+                         if scene.get("characters", 0) >= min_chars else [])
+        for atom in current_atoms:
+            cue = REINTERPRETATION_CUES.search(atom["quote"])
+            if not cue:
+                continue
+            matches = []
+            for prior_index, prior_scene_id, prior_atom in prior_atoms:
+                gap = index - prior_index
+                if gap < min_gap or gap > max_gap or atom["relation"] != prior_atom["relation"]:
+                    continue
+                shared = _shared_spans(atom["subject_span"], prior_atom["subject_span"])
+                if shared:
+                    matches.append((len(shared), prior_scene_id, prior_atom, shared, gap))
+            if matches:
+                matches.sort(key=lambda x: (x[0], len(x[3])), reverse=True)
+                _, prior_id, prior_atom, shared, gap = matches[0]
+                found.append({
+                    "left": prior_id, "right": scene["scene_id"],
+                    "intervening_scenes": max(0, gap - 1),
+                    "relation": atom["relation"], "subject_overlap": shared[:6],
+                    "status": "REVIEW", "flag": "POSSIBLE_INFORMATION_REINTERPRETATION",
+                    "interpretation": "explicit_reframing_cue_and_lexical_subject_match_not_reader_model",
+                    "reframing_cue": cue.group(0),
+                    "earlier_value": prior_atom["value_span"], "later_value": atom["value_span"],
+                    "evidence": {"earlier_scene_quote": prior_atom["quote"],
+                                 "later_scene_quote": atom["quote"]}
+                })
+        prior_atoms.extend((index, scene["scene_id"], atom) for atom in current_atoms)
+    return found

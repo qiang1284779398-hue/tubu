@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint, state_delta_classes, normalized_state_delta_repeat_candidates
+from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint, state_delta_classes, normalized_state_delta_repeat_candidates, information_progression_candidates
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -363,6 +363,30 @@ class SceneAttractionTests(unittest.TestCase):
             "罗青成功脱险，河西仓库的火势被消防队彻底扑灭。", "成功脱险")
         self.assertEqual(state_delta_repeat_candidates([
             a, self._candidate_scene("CH001_SC002", "middle unrelated"), b]), [])
+
+    def test_information_progression_is_not_mislabelled_as_repeat(self):
+        left_quote = "调查员查明仓库门锁在凌晨被更换，门锁编号K17与维修登记表一致。"
+        right_quote = "调查员证实更换仓库门锁的人使用了失窃的维修工牌，编号K17对应维修员周某。"
+        left = self._attach_delta(self._candidate_scene("CH001_SC001", left_quote), left_quote, "查明")
+        right = self._attach_delta(self._candidate_scene("CH001_SC003", right_quote), right_quote, "证实")
+        right["_body_for_compare"] = right_quote
+        middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
+        progression = information_progression_candidates([left, middle, right])
+        self.assertEqual(len(progression), 1)
+        self.assertEqual(progression[0]["left"], "CH001_SC001")
+        self.assertEqual(progression[0]["right"], "CH001_SC003")
+        self.assertTrue(progression[0]["new_later_anchors"])
+        self.assertEqual(state_delta_repeat_candidates([left, middle, right]), [])
+
+    def test_same_information_increment_without_progression_stays_repeat_candidate(self):
+        left_quote = "调查员查明北岸仓库交易流水来自假账本，编号A17与转运单吻合。"
+        right_quote = "审计组证实北岸仓库交易流水对应假账本，编号A17与转运单一致。"
+        left = self._attach_delta(self._candidate_scene("CH001_SC001", left_quote), left_quote, "查明")
+        right = self._attach_delta(self._candidate_scene("CH001_SC003", right_quote), right_quote, "证实")
+        right["_body_for_compare"] = right_quote
+        middle = self._candidate_scene("CH001_SC002", "雨夜车站有人等待消息")
+        self.assertEqual(information_progression_candidates([left, middle, right]), [])
+        self.assertEqual(len(state_delta_repeat_candidates([left, middle, right])), 1)
 
     def test_state_delta_repeat_ignores_short_scenes(self):
         a = self._attach_delta(

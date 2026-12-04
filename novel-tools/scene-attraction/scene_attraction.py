@@ -966,7 +966,9 @@ def markdown_report(report):
         f"- 分析后端：分词={report.get('analysis_backend',{}).get('tokenizer')}；相似度={report.get('analysis_backend',{}).get('fuzzy_matcher')}；专有词典={report.get('analysis_backend',{}).get('user_dictionary_loaded',False)}",
         f"- 章节：{s['chapters']}；场景：{s['scenes']}",
         f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
-        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；状态增量重复候选：{s.get('state_delta_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}", "",
+        f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；状态增量重复候选：{s.get('state_delta_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}",
+        f"- 跨表达语义关联候选：{s.get('information_semantic_reinterpretation_candidates',0)}", "",
+        "> 跨表达语义关联需概念类型与上下文显式指代共同支持；未检出不等于线索不存在。", "",
         "> 本报告是正文结构筛查，不是文学评分。", ""
     ]
     for x in report["scenes"]:

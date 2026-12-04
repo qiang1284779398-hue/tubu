@@ -25,7 +25,7 @@ _EVENT_PATTERNS = {
 }
 _EVENT_RE = {k: re.compile(v) for k, v in _EVENT_PATTERNS.items()}
 _EVENT_ACTIONS = {
-    "access": ("刷卡", "进入", "进门", "开门", "登录", "闯入"),
+    "access": ("刷卡", "进入", "进门", "开门", "打开", "登录", "闯入"),
     "tampering": ("篡改", "伪造", "删改", "删除", "替换", "涂改"),
     "theft": ("偷走", "盗走", "失窃", "被盗", "拿走", "窃取"),
     "transfer": ("交接", "转交", "移交", "交付", "送达", "签收"),

@@ -223,12 +223,12 @@ class SceneAttractionTests(unittest.TestCase):
     def test_base_state_change_keeps_asserted_fact_after_adversative(self):
         text = (
             "第一章\\n\\n"
-            "董事会拟撤销林岚的数据库权限，但系统管理员已经撤销罗青的数据库权限。"
+            "董事会拟让林岚交出钥匙，但罗青已经拿到关键钥匙。"
         )
         scene = audit_text(text)["scenes"][0]
         self.assertIn("resource", scene["state_change_dimensions"])
         hit = scene["state_changes"]["resource"][0]
-        self.assertIn("撤销", hit["trigger"])
+        self.assertIn("拿到", hit["trigger"])
 
     def test_state_change_report_keeps_body_evidence(self):
         text = "第一章\n\n罗青终于查明账本被调包，拿到了新的证据。"

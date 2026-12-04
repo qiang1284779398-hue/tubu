@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.9.2: conservative, evidence-first scene attraction audit."""
+"""SAE v1.9.3: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.9.2"
+VERSION = "1.9.3"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -994,7 +994,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.9.2 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.9.3 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

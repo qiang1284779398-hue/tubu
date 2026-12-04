@@ -298,8 +298,8 @@
     },
     {
       "case_id": "C13",
-      "earlier_text": "周师傅（老周）在仓库刷卡进入。",
-      "later_text": "老周（周师傅）在仓库刷卡进入。",
+      "earlier_text": "周师傅（又称老周）在仓库刷卡进入。",
+      "later_text": "老周（又称周师傅）在仓库刷卡进入。",
       "gold_relation": "same_entity",
       "category": "explicit_alias"
     },

@@ -947,7 +947,7 @@ def audit_text(text):
                    "cross_paragraph_identity_boundaries":cross_paragraph_identity["boundary_count"],
                    "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_")),
 "identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"],
-                    "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes)}
+                    "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,

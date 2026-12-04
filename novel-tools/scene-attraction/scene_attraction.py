@@ -703,6 +703,22 @@ def audit_text(text):
                 later["flags"].append(item["flag"])
             if later["status"] == "PASS":
                 later["status"] = "REVIEW"
+    # Experimental narrow transition-class screen; kept separate from lexical matches.
+    normalized_state_delta_repeat_warnings = []
+    for chapter_scenes in by_chapter.values():
+        normalized_inputs = [
+            {**scene, "excerpt": scene.get("_body_for_compare", scene.get("excerpt", ""))}
+            for scene in chapter_scenes
+        ]
+        found = normalized_state_delta_repeat_candidates(normalized_inputs)
+        normalized_state_delta_repeat_warnings.extend(found)
+        scene_by_id = {x["scene_id"]: x for x in chapter_scenes}
+        for item in found:
+            later = scene_by_id[item["right"]]
+            if item["flag"] not in later["flags"]:
+                later["flags"].append(item["flag"])
+            if later["status"] == "PASS":
+                later["status"] = "REVIEW"
     # Same-role runs are also chapter-local; each chapter starts a fresh run.
     by_chapter = {}
     for scene in all_scenes:
@@ -733,16 +749,16 @@ def audit_text(text):
                    "nonadjacent_repeat_warnings":len(nonadjacent_repeat_warnings),
                    "exact_duplicates":len(exact_duplicates),
                    "same_role_runs":len(role_runs),
-                   "state_delta_repeat_warnings":len(state_delta_repeat_warnings)},
+                   "state_delta_repeat_warnings":len(state_delta_repeat_warnings),\n                   "normalized_state_delta_repeat_warnings":len(normalized_state_delta_repeat_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
-        "state_delta_repeat_warnings":state_delta_repeat_warnings,
+        "state_delta_repeat_warnings":state_delta_repeat_warnings,\n        "normalized_state_delta_repeat_warnings":normalized_state_delta_repeat_warnings,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
                        "未标记的场景边界可能无法准确识别；低置信度场景不得视为通过。",
                        "同类场景连续出现只是疲劳候选，不代表必然重复或无聊。",
-                       "状态变化只提取明确转变词句；隐含变化可能漏检，词面命中也需要人工核对。",
+                       "状态变化只提取明确转变词句；隐含变化可能漏检，词面命中也需要人工核对。",\n                       "状态变化类型归一化只覆盖少量窄规则；同类候选不证明两场给读者带来相同信息，必须复核原文。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
@@ -796,6 +812,17 @@ def markdown_report(report):
             lines.append(f"  - 变化触发：{item['left_trigger']} ↔ {item['right_trigger']}；匹配维度={item['matched_dimension']}")
             lines.append("  - 左侧变化：" + item["evidence"]["left_change_quote"].replace("\n", " "))
             lines.append("  - 右侧变化：" + item["evidence"]["right_change_quote"].replace("\n", " "))
+        lines.append("")
+    if report.get("normalized_state_delta_repeat_warnings"):
+        lines += ["## 状态变化类型归一化重复候选（实验性，仅供复核）", ""]
+        for item in report["normalized_state_delta_repeat_warnings"]:
+            classes = "、".join(x["class"] for x in item["matched_transition_classes"])
+            lines.append(
+                f"- {item['left']} ↔ {item['right']}；中间隔 {item['intervening_scenes']} 场；"
+                f"共同窄类别={classes}"
+            )
+            lines.append("  - 左场景：" + item["evidence"]["left_scene_excerpt"].replace("\n", " ")[:300])
+            lines.append("  - 右场景：" + item["evidence"]["right_scene_excerpt"].replace("\n", " ")[:300])
         lines.append("")
     if report.get("same_role_runs"):
         lines += ["## 连续同类场景候选", ""]

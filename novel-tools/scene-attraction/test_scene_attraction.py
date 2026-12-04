@@ -429,6 +429,20 @@ class SceneAttractionTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertIn(expected, state_delta_classes(text))
 
+    def test_asserted_fact_after_adversative_is_not_suppressed_by_plan(self):
+        text = (
+            "董事会拟撤销林岚的数据库权限，但系统管理员已经撤销罗青的数据库权限。"
+        )
+        self.assertIn(("resource", "access_right_revoked"), state_delta_classes(text))
+
+    def test_asserted_fact_after_adversative_survives_unconfirmed_rumour(self):
+        text = (
+            "甲账本存在重复报销的传闻尚未证实，但是乙公司的付款凭证确有重复报销，"
+            "财务入账金额与实际付款对不上。"
+        )
+        self.assertIn(("information", "financial_record_discrepancy"),
+                      state_delta_classes(text))
+
     def test_normalized_repeat_candidate_requires_same_narrow_class(self):
         left = {"scene_id":"A", "characters":400,
                 "excerpt":"调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。"}

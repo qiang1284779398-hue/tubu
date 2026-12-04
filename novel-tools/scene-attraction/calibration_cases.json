@@ -1,5 +1,5 @@
 {
-  "corpus_version": "seed-1-plus-challenge-2",
+  "corpus_version": "seed-1-plus-challenge-3",
   "purpose": "Two-tier human-labelled synthetic benchmark: frozen regression gate plus exploratory challenge set. Labels describe supplied pairs, not literary quality. Challenge cases are synthetic hypotheses and need independent blind review before being treated as gold labels.",
   "cases": [
     {
@@ -255,6 +255,90 @@
       "left": "林岚交出实验室钥匙，主动放弃核心区域的进入权限。",
       "right": "周启交出完整报告，把调查结果提交给监察委员会。",
       "rationale": "共享“交出”表面动作，但一场是资源/权限让渡，另一场是信息提交；不能只凭动作词判重复。"
+    },
+    {
+      "id": "X31_negated_access_revocation",
+      "expected_repeat": false,
+      "left": "董事会撤销林岚的数据库权限的提案尚未通过，现有权限仍然有效。",
+      "right": "系统管理员撤销了罗青的数据库权限，他无法读取客户档案。",
+      "rationale": "对抗负例：同一权限撤销类别，但左场景明确是未通过的提案。"
+    },
+    {
+      "id": "X32_unexposed_safehouse",
+      "expected_repeat": false,
+      "left": "安全屋的位置尚未暴露，外部人员仍不知道具体地址。",
+      "right": "保密部门确认安全屋的位置已经暴露，门口摄像头拍到踩点者。",
+      "rationale": "对抗负例：左场景明确否认地点暴露，不能仅凭同类词面命中。"
+    },
+    {
+      "id": "X33_unconfirmed_fraud_rumour",
+      "expected_repeat": false,
+      "left": "甲账本存在重复报销的说法尚未证实，初步核对没有发现差额。",
+      "right": "乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。",
+      "rationale": "对抗负例：左场景是未经证实的说法，不是已确认的账目异常。"
+    },
+    {
+      "id": "X34_no_evidence_tampering",
+      "expected_repeat": false,
+      "left": "旧档案并未被篡改，所谓缺页只是装订错误。",
+      "right": "新档案遭到篡改，关键证词被抽走。",
+      "rationale": "对抗负例：左场景明确否认档案篡改。"
+    },
+    {
+      "id": "X35_false_identity_claim_denied",
+      "expected_repeat": false,
+      "left": "门禁记录并非值班经理刷卡的说法不成立，录像证实本人到场。",
+      "right": "门禁记录不是值班经理刷卡，指纹对应外包人员。",
+      "rationale": "对抗负例：左场景明确否认冒用身份的说法。"
+    },
+    {
+      "id": "X36_alliance_only_discussed",
+      "expected_repeat": false,
+      "left": "两家商会没有正式结盟，只是在会上讨论了合作可能。",
+      "right": "两支车队正式结盟，共同承担西线货运成本与风险。",
+      "rationale": "对抗负例：左场景只有讨论，没有结盟。"
+    },
+    {
+      "id": "X37_betrayal_rumour_disproved",
+      "expected_repeat": false,
+      "left": "所谓背叛罗青、把路线交给追捕者的传闻已经被证伪。",
+      "right": "助手出卖了林岚，将撤离名单送到敌对组织手中。",
+      "rationale": "对抗负例：左场景是已被证伪的背叛传闻。"
+    },
+    {
+      "id": "X38_hypothetical_goal_switch",
+      "expected_repeat": false,
+      "left": "如果不再寻找失踪者，就转而追查幕后者；但目前营救仍是首要任务。",
+      "right": "罗青不再寻找失踪账本，转而追查销毁账本的人。",
+      "rationale": "对抗负例：左场景是假设条件，人物实际目标没有切换。"
+    },
+    {
+      "id": "X39_proposed_authority_grant",
+      "expected_repeat": false,
+      "left": "董事会拟授予林岚临时签字权，方案尚未通过。",
+      "right": "理事会授予周启临时签字权，可以独立批准采购。",
+      "rationale": "对抗负例：左场景只是拟议授权，尚未通过。"
+    },
+    {
+      "id": "X40_conditional_threat_removal",
+      "expected_repeat": false,
+      "left": "只有警报解除，巡逻队才会确认现场安全；现在入侵者仍在楼内。",
+      "right": "仓库警报解除，闯入者已经撤离，现场不再有即时威胁。",
+      "rationale": "对抗负例：左场景描述解除警报的条件，不是威胁已解除。"
+    },
+    {
+      "id": "X41_termination_proposal_only",
+      "expected_repeat": false,
+      "left": "撤销共同经营协议只是对方提出的条件，双方尚未决裂，协议仍有效。",
+      "right": "双方正式决裂，撤销共同经营协议并停止分红。",
+      "rationale": "对抗负例：左场景只是提出条件，合作关系尚未终止。"
+    },
+    {
+      "id": "X42_possible_tracking_not_actual",
+      "expected_repeat": false,
+      "left": "罗青可能被警方盯上，但目前警方尚未掌握他的住址。",
+      "right": "林岚被警方盯上，警方掌握她的临时住址和车辆信息。",
+      "rationale": "对抗负例：左场景是可能性，不是已经形成的追踪风险。"
     }
   ]
 }

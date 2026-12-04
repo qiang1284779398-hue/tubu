@@ -490,7 +490,7 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
     Later evidence must contain an explicit reinterpretation cue. Earlier evidence
     is searched only in preceding scenes of this chapter. Results are REVIEW only.
     """
-    from semantic_support import semantic_pair_match_many, split_evidence_sentences
+    from semantic_support import (semantic_pair_match_many, split_evidence_sentences,\n                                  contextual_relation_support)
 
     found = []
     for right_index, reveal in enumerate(chapter_scenes):
@@ -521,6 +521,14 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
             for (earlier, sentence), evidence in zip(earlier_evidence, evidence_rows):
                 if not evidence.get("matched"):
                     continue
+                context_support = contextual_relation_support(
+                    earlier.get("_body_for_compare", earlier.get("excerpt", "")),
+                    reveal_body,
+                    sentence,
+                    later_quote,
+                )
+                if not context_support.get("matched"):
+                    continue
                 matches.append({
                     "scene_id": earlier.get("scene_id", ""),
                     "quote": sentence,
@@ -529,6 +537,7 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
                     "shared_concepts": evidence.get("shared_concepts", []),
                     "match_basis": evidence.get("match_basis"),
                     "threshold": evidence.get("threshold"),
+                    "context_relation": context_support,
                 })
             if not matches:
                 continue
@@ -559,14 +568,14 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
                 "subject_overlap": [],
                 "status": "REVIEW",
                 "flag": "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION",
-                "interpretation": "cross_expression_similarity_candidate_not_fact_or_causal_proof",
+                "interpretation": "cross_expression_similarity_plus_shared_referent_candidate_not_fact_or_causal_proof",
                 "reframing_cue": cue.group(0),
                 "earlier_value": best["quote"],
                 "later_value": later_quote,
                 "semantic_support_status": "SEMANTIC_CANDIDATE_FOUND",
                 "semantic_support_matches": matches[:5],
                 "semantic_support_backend": best["backend"],
-                "semantic_support_basis": best["match_basis"],
+                "semantic_support_basis": best["match_basis"],\n                "contextual_relation_support": best.get("context_relation", {}),
                 "evidence": {
                     "earlier_scene_quote": best["quote"],
                     "later_scene_quote": later_quote,

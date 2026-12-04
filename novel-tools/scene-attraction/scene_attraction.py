@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.12.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.13.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
-from information_atoms import information_atom_delta_candidates, information_atom_coverage
+from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates
 from collections import Counter
 from pathlib import Path
 
@@ -22,7 +22,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -857,6 +857,9 @@ def audit_text(text):
     information_atom_coverage_rows = []
     for chapter_scenes in by_chapter.values():
         information_atom_coverage_rows.extend(information_atom_coverage(chapter_scenes))
+    information_reinterpretation_warnings = []
+    for chapter_scenes in by_chapter.values():
+        information_reinterpretation_warnings.extend(information_reinterpretation_candidates(chapter_scenes))
     normalized_state_delta_repeat_warnings = []
     for chapter_scenes in by_chapter.values():
         normalized_inputs = [
@@ -910,7 +913,8 @@ def audit_text(text):
                    "information_atom_covered":sum(x["coverage_status"] == "COVERED" for x in information_atom_coverage_rows),
                    "information_atom_partial":sum(x["coverage_status"] == "PARTIAL" for x in information_atom_coverage_rows),
                    "information_atom_new":sum(x["coverage_status"] == "NEW" for x in information_atom_coverage_rows),
-                   "information_value_type_counts":dict(Counter(x["information_value_type"] for x in information_atom_coverage_rows))},
+                   "information_value_type_counts":dict(Counter(x["information_value_type"] for x in information_atom_coverage_rows)),
+                   "information_reinterpretation_candidates":len(information_reinterpretation_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -918,6 +922,7 @@ def audit_text(text):
         "information_progression_candidates":information_progression_warnings,
         "information_atom_delta_candidates":information_atom_delta_warnings,
         "information_atom_coverage":information_atom_coverage_rows,
+        "information_reinterpretation_candidates":information_reinterpretation_warnings,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -927,6 +932,7 @@ def audit_text(text):
                        "状态变化类型归一化只覆盖少量窄规则；同类候选不证明两场给读者带来相同信息，必须复核原文。",
                        "信息原子账只登记显式关系词两侧的原文片段；对象、关系和值均为词面候选，不是实体消歧或语义事实解析。",
                        "信息价值类型只按显式关系词和范围词分类；新对象/属性/关系/因果/身份/范围均是候选，不代表文学价值或剧情进步。",
+                       "信息反向审计只识别显式重新解释词和前场信息原子的词面主体匹配；不证明读者此前形成了某种理解，也不证明新解释真实成立。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
@@ -1012,6 +1018,13 @@ def markdown_report(report):
                 lines.append("  - 新增词面片段：" + "、".join(item["new_value_anchors"]))
             lines.append("  - 原文：" + item["evidence"].replace("\n", " "))
         lines.append("")
+    if report.get("information_reinterpretation_candidates"):
+        lines += ["## 信息反向解释候选（显式线索，仅供复核）", ""]
+        for item in report["information_reinterpretation_candidates"]:
+            lines.append("- " + item["left"] + " → " + item["right"] + "；关系=" + item["relation"] + "；触发线索=" + item["reframing_cue"] + "；主体重合=" + "、".join(item["subject_overlap"]))
+            lines.append("  - 前场信息：" + item["evidence"]["earlier_scene_quote"])
+            lines.append("  - 后场重解释：" + item["evidence"]["later_scene_quote"])
+        lines.append("")
     if report.get("information_atom_delta_candidates"):
         lines += ["## 信息原子增量候选（词面片段，仅供复核）", ""]
         for item in report["information_atom_delta_candidates"]:
@@ -1043,7 +1056,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.11.0 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.13.0 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

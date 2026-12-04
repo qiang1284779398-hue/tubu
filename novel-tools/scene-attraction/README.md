@@ -1,3 +1,19 @@
+## v1.19.0 跨表达语义关联校准
+
+- 新增 `semantic_calibration_cases.json`：冻结集与独立挑战集，包含跨表达真关联、同主题不同事件、词面误报和无前文铺垫的强行解释。
+- 新增 `calibrate_semantic.py`：调用生产语义匹配器逐对评估，输出 TP/FP/FN/TN、precision、recall、specificity、F1、类别分项、后端、匹配依据、共享概念和原句。
+- `--strict` 只对冻结集执行最低 precision 与最大误报数门槛；挑战集只报告，不阻断。默认最低 precision 0.60、最多 8 个 FP，可用参数调整。
+- 默认只运行本地确定性概念桥接；可用 `--model-path` 显式指定已存在的本地 Sentence-Transformers 模型，不会下载模型。未提供模型路径时不执行 embedding 推理。
+- 当前语料是人工编写的合成样本，尚未经过独立盲标，不可宣称代表真实小说准确率；后续应由独立标注者复核标签并持续扩充冻结集。
+- 语义命中仍只是 REVIEW 候选，不证明伏笔成立、因果关系或读者确实形成了某种理解。
+
+运行：
+```bash
+python calibrate_semantic.py
+python calibrate_semantic.py --strict
+python calibrate_semantic.py --model-path /path/to/local/model --strict
+```
+
 # SAE v1.17.0 — 场景引力引擎
 
 基础模式只用 Python 标准库；可选增强模式接入 jieba 和 RapidFuzz。另有可选本地语义层，使用本机已有的 Sentence-Transformers 模型，不调用模型 API，也不会自动下载模型。

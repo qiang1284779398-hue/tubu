@@ -104,11 +104,19 @@ class InformationAtomTests(unittest.TestCase):
         source = next(x for x in rows if x["relation"] == "source")
         self.assertEqual(source["information_value_type"], "scope_expansion_candidate")
 
-    def test_unmatched_subject_is_only_a_new_object_candidate(self):
+    def test_unmatched_subject_is_new_object_candidate(self):
         rows = information_atom_coverage([scene("A", "调查员查明货运清单来自地下档案柜。")])
         source = next(x for x in rows if x["relation"] == "source")
-        self.assertEqual(source["information_value_type"], "new_attribute_candidate")
-        self.assertEqual(source["value_type_basis"], "explicit_attribute_relation")
+        self.assertEqual(source["information_value_type"], "new_object_candidate")
+        self.assertEqual(source["value_type_basis"], "no_lexical_subject_match_in_prior_atoms")
+
+
+    def test_known_subject_with_new_source_is_attribute_candidate(self):
+        left = scene("A", "调查员查明维修记录来自旧档案室。")
+        right = scene("B", "调查员查明维修记录来自地下档案柜。")
+        rows = information_atom_coverage([left, right])
+        later = next(x for x in rows if x["scene_id"] == "B" and x["relation"] == "source")
+        self.assertEqual(later["information_value_type"], "new_attribute_candidate")
 
     def test_unknown_relation_does_not_promote_new_noun_to_high_value(self):
         atom = {"subject_span": "陌生物件", "relation": "other",

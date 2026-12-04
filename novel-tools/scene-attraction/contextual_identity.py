@@ -67,6 +67,73 @@ def _person_candidates(text):
     return found
 
 
+
+_POV_SWITCH_PATTERNS = (
+    re.compile(r"(?:视角转到|切换到|改用)[^，。；]{0,12}视角"),
+    re.compile(r"镜头切到[^，。；]{0,12}"),
+)
+
+
+def audit_cross_paragraph_identity_stability(text):
+    """Audit adjacent paragraph identity continuity without guessing coreference.
+
+    Exact repeated names and explicit aliases are surfaced as lexical evidence.
+    Pronouns across paragraph boundaries are never auto-resolved here.
+    """
+    raw = str(text or "")
+    paragraphs = [part.strip() for part in re.split(r"\\n+", raw) if part.strip()]
+    rows = []
+    for index in range(1, len(paragraphs)):
+        previous, current = paragraphs[index - 1], paragraphs[index]
+        left = _person_mentions(previous)
+        right = _person_mentions(current)
+        left_names = {item["name"] for item in left}
+        right_names = {item["name"] for item in right}
+        combined = previous + "\\n" + current
+        aliases = []
+        for group in _alias_groups(combined):
+            normalized = sorted({_normalize_person_name(value) for value in group})
+            if len(normalized) == 2 and normalized[0] in left_names | right_names and normalized[1] in left_names | right_names:
+                aliases.append(normalized)
+        shared = sorted(left_names & right_names)
+        current_pronouns = [p for p in _PRONOUNS if p in current]
+        pov_switch = any(pattern.search(current) for pattern in _POV_SWITCH_PATTERNS)
+        all_names = sorted(left_names | right_names)
+        if pov_switch:
+            status = "UNRESOLVED_POV_BOUNDARY"
+        elif current_pronouns and len(all_names) > 1:
+            status = "UNRESOLVED_COMPETING_CHARACTERS"
+        elif current_pronouns and not all_names:
+            status = "UNRESOLVED_NO_EXPLICIT_ANTECEDENT"
+        elif current_pronouns:
+            status = "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN"
+        elif aliases:
+            status = "EXPLICIT_ALIAS_LINK_CANDIDATE"
+        elif shared:
+            status = "SAME_SURFACE_REAPPEARS"
+        elif left_names and right_names:
+            status = "UNRESOLVED_NAME_VARIANT"
+        else:
+            status = "NO_CROSS_PARAGRAPH_IDENTITY_EVIDENCE"
+        rows.append({
+            "paragraph_pair": [index, index + 1],
+            "left_names": sorted(left_names),
+            "right_names": sorted(right_names),
+            "shared_names": shared,
+            "explicit_alias_links": aliases,
+            "pronouns": current_pronouns,
+            "pov_switch": pov_switch,
+            "status": status,
+            "auto_merged": False,
+        })
+    return {
+        "paragraph_count": len(paragraphs),
+        "boundary_count": len(rows),
+        "boundaries": rows,
+        "policy": "cross_paragraph_pronouns_are_never_auto_resolved",
+    }
+
+
 def event_signature(text):
     text = str(text or "")
     return {

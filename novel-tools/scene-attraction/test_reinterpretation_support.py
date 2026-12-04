@@ -1,0 +1,98 @@
+# -*- coding: utf-8 -*-
+import unittest
+
+from information_atoms import information_reinterpretation_support
+from scene_attraction import audit_text
+
+
+def scene(scene_id, body):
+    return {"scene_id": scene_id, "_body_for_compare": body}
+
+
+def candidate(later_value="失窃的量子密钥备份", subject_overlap=None):
+    return {
+        "left": "CH001_SC001",
+        "right": "CH001_SC003",
+        "later_value": later_value,
+        "subject_overlap": subject_overlap or ["维修记录"],
+        "status": "REVIEW",
+    }
+
+
+class ReinterpretationSupportTests(unittest.TestCase):
+    def test_long_earlier_anchor_is_found(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录来自旧档案室。值班员曾提到失窃的量子密钥备份。"),
+            scene("CH001_SC002", "雨水落在空站台。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+        self.assertIn("失窃的量子密钥备份", result["supporting_anchor_spans"])
+        self.assertEqual(result["supporting_scene_ids"], ["CH001_SC001"])
+
+    def test_no_earlier_anchor_is_not_an_error_verdict(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录来自旧档案室。罗青检查了普通纸箱。"),
+            scene("CH001_SC002", "保安在走廊巡逻。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "NO_EARLY_ANCHOR_DETECTED")
+        self.assertEqual(result["status"], "REVIEW")
+        self.assertIn("not_proof_of_invalid_twist", result["support_check_limitation"])
+
+    def test_person_or_place_label_alone_is_not_support(self):
+        scenes = [
+            scene("CH001_SC001", "罗青在北岸仓库门口等候。"),
+            scene("CH001_SC002", "空荡的走廊没有人。"),
+            scene("CH001_SC003", "维修记录其实来自北岸仓库。"),
+        ]
+        result = information_reinterpretation_support(
+            scenes, [candidate("北岸仓库", ["维修记录"])]
+        )[0]
+        self.assertEqual(result["retroactive_support_status"], "NO_EARLY_ANCHOR_DETECTED")
+
+    def test_single_generic_overlap_is_not_support(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录和档案记录都放在桌上。"),
+            scene("CH001_SC002", "保安走过大厅。"),
+            scene("CH001_SC003", "维修记录其实来自档案信息。"),
+        ]
+        result = information_reinterpretation_support(
+            scenes, [candidate("记录信息", ["维修记录"])]
+        )[0]
+        self.assertNotEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+
+    def test_search_never_uses_scenes_after_reveal(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录来自旧档案室。"),
+            scene("CH001_SC002", "保安检查门锁。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+            scene("CH001_SC004", "这里首次出现失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "NO_EARLY_ANCHOR_DETECTED")
+        self.assertNotIn("CH001_SC004", result["supporting_scene_ids"])
+
+    def test_audit_report_includes_support_status_and_counts(self):
+        first = (
+            "调查员查明维修记录来自旧档案室。"
+            "值班员曾提到失窃的量子密钥备份。" +
+            ("他继续核对档案封存手续和交接清单。" * 20)
+        )
+        second = (
+            "调查员查明维修记录其实来自失窃的量子密钥备份。"
+            + ("他再次核对档案封存手续和交接清单。" * 20)
+        )
+        report = audit_text("第一章\n\n" + first + "\n\n***\n\n" + second)
+        self.assertIn("information_reinterpretation_early_anchor_found", report["summary"])
+        self.assertTrue(report["information_reinterpretation_candidates"])
+        self.assertIn(
+            "retroactive_support_status",
+            report["information_reinterpretation_candidates"][0]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

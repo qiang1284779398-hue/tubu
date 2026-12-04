@@ -1,0 +1,356 @@
+{
+  "frozen_cases": [
+    {
+      "case_id": "F01",
+      "earlier_text": "设备编号 BK-17 的门禁记录显示有人刷卡进入。",
+      "later_text": "复核 BK-17：门禁记录显示刷卡者进入仓库。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F02",
+      "earlier_text": "档案号 R-22 被人篡改。",
+      "later_text": "R-22 档案的内容遭到伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F03",
+      "earlier_text": "周师傅在门口刷卡进入。",
+      "later_text": "周师傅随后再次刷卡进入大厅。",
+      "gold_relation": "same_entity",
+      "category": "same_person"
+    },
+    {
+      "case_id": "F04",
+      "earlier_text": "林医生接到电话。",
+      "later_text": "林医生随后发出邮件。",
+      "gold_relation": "same_entity",
+      "category": "same_person"
+    },
+    {
+      "case_id": "F05",
+      "earlier_text": "设备号 CAM-8 被替换。",
+      "later_text": "CAM-8 设备后来被人拆走。",
+      "gold_relation": "different_event",
+      "category": "id_different_events"
+    },
+    {
+      "case_id": "F06",
+      "earlier_text": "档案号 D-9 被删除。",
+      "later_text": "D-9 档案随后被重新签收。",
+      "gold_relation": "different_event",
+      "category": "id_different_events"
+    },
+    {
+      "case_id": "F07",
+      "earlier_text": "周师傅在医院会面。",
+      "later_text": "周师傅在仓库刷卡进入。",
+      "gold_relation": "different_event",
+      "category": "person_different_events"
+    },
+    {
+      "case_id": "F08",
+      "earlier_text": "王主任签收文件。",
+      "later_text": "王主任随后接到来电。",
+      "gold_relation": "different_event",
+      "category": "person_different_events"
+    },
+    {
+      "case_id": "F09",
+      "earlier_text": "罗青在北岸仓库发现一份文件。",
+      "later_text": "调查员在北岸仓库发现门锁损坏。",
+      "gold_relation": "unresolved",
+      "category": "same_place"
+    },
+    {
+      "case_id": "F10",
+      "earlier_text": "罗青检查了门锁。",
+      "later_text": "罗青发现文件被篡改。",
+      "gold_relation": "different_event",
+      "category": "person_different_events"
+    },
+    {
+      "case_id": "F11",
+      "earlier_text": "设备编号 BK-17 的门禁被打开。",
+      "later_text": "设备编号 BK-18 的门禁被打开。",
+      "gold_relation": "unresolved",
+      "category": "different_ids"
+    },
+    {
+      "case_id": "F12",
+      "earlier_text": "院子里的桂花开了。",
+      "later_text": "监控时间被人为篡改。",
+      "gold_relation": "unresolved",
+      "category": "unrelated"
+    },
+    {
+      "case_id": "F13",
+      "earlier_text": "老周离开了房间。",
+      "later_text": "他随后刷卡进入仓库。",
+      "gold_relation": "unresolved",
+      "category": "pronoun"
+    },
+    {
+      "case_id": "F14",
+      "earlier_text": "周师傅在大厅会面。",
+      "later_text": "王师傅在大厅会面。",
+      "gold_relation": "unresolved",
+      "category": "different_people"
+    },
+    {
+      "case_id": "F15",
+      "earlier_text": "一份记录被删除。",
+      "later_text": "另一份记录被删除。",
+      "gold_relation": "unresolved",
+      "category": "generic_noun"
+    },
+    {
+      "case_id": "F16",
+      "earlier_text": "设备号 CAM-8 被替换。",
+      "later_text": "设备号 CAM-9 被替换。",
+      "gold_relation": "unresolved",
+      "category": "different_ids"
+    },
+    {
+      "case_id": "F17",
+      "earlier_text": "编号 Q-17 的设备被篡改。",
+      "later_text": "编号 Q-17 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F18",
+      "earlier_text": "编号 Q-18 的设备被篡改。",
+      "later_text": "编号 Q-18 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F19",
+      "earlier_text": "编号 Q-19 的设备被篡改。",
+      "later_text": "编号 Q-19 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F20",
+      "earlier_text": "编号 Q-20 的设备被篡改。",
+      "later_text": "编号 Q-20 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F21",
+      "earlier_text": "编号 Q-21 的设备被篡改。",
+      "later_text": "编号 Q-21 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F22",
+      "earlier_text": "编号 Q-22 的设备被篡改。",
+      "later_text": "编号 Q-22 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F23",
+      "earlier_text": "编号 Q-23 的设备被篡改。",
+      "later_text": "编号 Q-23 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F24",
+      "earlier_text": "编号 Q-24 的设备被篡改。",
+      "later_text": "编号 Q-24 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F25",
+      "earlier_text": "编号 Q-25 的设备被篡改。",
+      "later_text": "编号 Q-25 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F26",
+      "earlier_text": "编号 Q-26 的设备被篡改。",
+      "later_text": "编号 Q-26 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F27",
+      "earlier_text": "编号 Q-27 的设备被篡改。",
+      "later_text": "编号 Q-27 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F28",
+      "earlier_text": "编号 Q-28 的设备被篡改。",
+      "later_text": "编号 Q-28 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F29",
+      "earlier_text": "编号 Q-29 的设备被篡改。",
+      "later_text": "编号 Q-29 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "F30",
+      "earlier_text": "编号 Q-30 的设备被篡改。",
+      "later_text": "编号 Q-30 的设备记录被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "C01",
+      "earlier_text": "周师傅在门口刷卡进入。",
+      "later_text": "他随后在大厅刷卡进入。",
+      "gold_relation": "unresolved",
+      "category": "pronoun_only"
+    },
+    {
+      "case_id": "C02",
+      "earlier_text": "周师傅在门口刷卡进入。",
+      "later_text": "周师傅随后在大厅接到来电。",
+      "gold_relation": "different_event",
+      "category": "person_different_events"
+    },
+    {
+      "case_id": "C03",
+      "earlier_text": "北岸仓库发生失窃。",
+      "later_text": "北岸仓库随后发生门禁异常。",
+      "gold_relation": "unresolved",
+      "category": "same_place"
+    },
+    {
+      "case_id": "C04",
+      "earlier_text": "编号 Z-31 的记录被篡改。",
+      "later_text": "编号 Z-31 的记录后来被删除。",
+      "gold_relation": "different_event",
+      "category": "id_different_event"
+    },
+    {
+      "case_id": "C05",
+      "earlier_text": "罗青主任在大厅会面。",
+      "later_text": "罗青在大厅会面。",
+      "gold_relation": "unresolved",
+      "category": "alias_not_explicit"
+    },
+    {
+      "case_id": "C06",
+      "earlier_text": "档案号 A-8 被删除。",
+      "later_text": "A-8 档案被删除。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "C07",
+      "earlier_text": "设备号 K-3 被损坏。",
+      "later_text": "设备号 K-3 被替换。",
+      "gold_relation": "different_event",
+      "category": "id_different_event"
+    },
+    {
+      "case_id": "C08",
+      "earlier_text": "老周接到电话。",
+      "later_text": "周师傅接到电话。",
+      "gold_relation": "unresolved",
+      "category": "title_alias"
+    },
+    {
+      "case_id": "C09",
+      "earlier_text": "编号 X-4 的门禁记录被篡改。",
+      "later_text": "X-4 记录的登录信息被伪造。",
+      "gold_relation": "same_event",
+      "category": "id_event"
+    },
+    {
+      "case_id": "C10",
+      "earlier_text": "罗青在医院会面。",
+      "later_text": "罗青在医院接到来电。",
+      "gold_relation": "different_event",
+      "category": "same_person_different_event"
+    },
+    {
+      "case_id": "C11",
+      "earlier_text": "同一地点发生争执。",
+      "later_text": "同一地点发生失窃。",
+      "gold_relation": "unresolved",
+      "category": "same_place"
+    },
+    {
+      "case_id": "C12",
+      "earlier_text": "他打开了门。",
+      "later_text": "她随后进入房间。",
+      "gold_relation": "unresolved",
+      "category": "pronouns"
+    },
+    {
+      "case_id": "C13",
+      "earlier_text": "周师傅（老周）在仓库刷卡进入。",
+      "later_text": "老周在仓库刷卡进入。",
+      "gold_relation": "same_entity",
+      "category": "explicit_alias"
+    },
+    {
+      "case_id": "C14",
+      "earlier_text": "编号 M-8 的设备被替换。",
+      "later_text": "编号 M-8 的设备被拆走。",
+      "gold_relation": "different_event",
+      "category": "id_different_event"
+    },
+    {
+      "case_id": "C15",
+      "earlier_text": "档案号 N-9 被篡改。",
+      "later_text": "档案号 N-9 被篡改后重新签收。",
+      "gold_relation": "same_event",
+      "category": "same_event"
+    },
+    {
+      "case_id": "C16",
+      "earlier_text": "王主任签收文件。",
+      "later_text": "王主任后来签收另一份文件。",
+      "gold_relation": "same_entity",
+      "category": "same_person"
+    },
+    {
+      "case_id": "C17",
+      "earlier_text": "设备号 C-1 被删除。",
+      "later_text": "设备号 C-2 被删除。",
+      "gold_relation": "unresolved",
+      "category": "different_ids"
+    },
+    {
+      "case_id": "C18",
+      "earlier_text": "周师傅在大厅会面。",
+      "later_text": "周师傅在大厅会面。",
+      "gold_relation": "same_entity",
+      "category": "same_person"
+    },
+    {
+      "case_id": "C19",
+      "earlier_text": "记录被删除。",
+      "later_text": "记录被删除。",
+      "gold_relation": "unresolved",
+      "category": "generic"
+    },
+    {
+      "case_id": "C20",
+      "earlier_text": "编号 V-2 的门禁被打开。",
+      "later_text": "编号 V-2 的门禁被打开。",
+      "gold_relation": "same_event",
+      "category": "same_event"
+    }
+  ]
+}

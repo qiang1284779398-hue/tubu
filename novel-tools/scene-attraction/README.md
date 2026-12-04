@@ -1,6 +1,6 @@
-# SAE v1.16.0 — 场景引力引擎
+# SAE v1.17.0 — 场景引力引擎
 
-基础模式只用 Python 标准库；可选增强模式接入 jieba 和 RapidFuzz，不调用模型 API，不下载模型。
+基础模式只用 Python 标准库；可选增强模式接入 jieba 和 RapidFuzz。另有可选本地语义层，使用本机已有的 Sentence-Transformers 模型，不调用模型 API，也不会自动下载模型。
 
 ## 可选增强依赖（推荐）
 
@@ -270,3 +270,36 @@ python calibrate.py --strict
 - 方向性 cue 仅为 REVIEW 证据，不计分、不触发硬门禁；不证明前文线索与后文揭示存在语义或因果关系。
 - 检查严格限定在同章揭示场景之前，不允许后场或其他章节倒填。
 - 新增同段异常、普通重复词、远距离异常、相邻段异常、人物/地点泛锚点和揭示后倒填等回归测试。
+
+
+## v1.17.0 跨表达语义线索关联（实验性）
+
+- 新增 semantic_support.py 与 information_semantic_reinterpretation_candidates()。
+- 后场信息证据出现“原来/其实/实际上/真正/并非……而是/不是……而是”等明确重解释 cue 时，回查同章前 1–8 场的正文句子。
+- 不要求前后句共享相同关键词；先用可审计的领域概念桥接规则发现跨表达候选，例如“钟表慢了七分钟”与“监控时间被人为修改”都可能落入时间异常概念。
+- 可选启用本地句向量模型，使用 Sentence-Transformers 计算句子向量余弦相似度；超过阈值才列为候选。默认阈值 0.58，可用 SAE_SEMANTIC_THRESHOLD 调整。
+- 模型仅从本地缓存/路径加载：设置 SAE_SEMANTIC_MODEL 为本地模型目录或已缓存模型 ID；加载时启用 local_files_only=True，不会联网下载。
+- 未配置模型时，领域概念桥接仍可运行；没有命中时明确区分语义后端未启用和已启用但未达到阈值。
+- 所有结果仅标记 REVIEW，保留前后原句、场景 ID、共享概念、相似度和匹配依据；不计分、不触发硬门禁，不证明同一事实或因果关系。
+- 检查严格限制在同章揭示场景之前；不会用揭示之后的场景倒填。
+- 语义相似度不能单独证明伏笔成立。阈值尚未用独立真实小说盲标集校准，必须人工复核。
+
+安装可选语义依赖：
+
+```bash
+python -m pip install -r requirements-semantic.txt
+```
+
+配置本地模型（示例路径替换成你已下载的模型目录）：
+
+```bash
+SAE_SEMANTIC_MODEL=/path/to/local/chinese-sentence-model python scene_attraction.py novel.txt
+```
+
+可选调整阈值：
+
+```bash
+SAE_SEMANTIC_THRESHOLD=0.62
+```
+
+推荐中文句向量模型之一为 shibing624/text2vec-base-chinese。模型文件需预先下载到本地，SAE 不会自动下载。

@@ -76,7 +76,7 @@ def main():
     passed = frozen["accuracy"] >= 0.90 and frozen["resolved_precision"] >= 0.95
     report = {
         "engine": "SAE local pronoun antecedent calibration",
-        "version": "1.22.0",
+        "version": "1.24.0",
         "frozen": frozen,
         "challenge_observation_only": challenge,
         "policy": {

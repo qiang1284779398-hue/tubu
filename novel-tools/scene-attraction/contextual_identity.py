@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Conservative entity/event relation candidates for SAE v1.24 (stdlib only)."""
+"""Conservative entity/event relation candidates for SAE v1.25 (stdlib only)."""
 import re
 
 RELATIONS = ("same_entity", "same_event", "different_event", "unresolved")

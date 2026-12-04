@@ -153,7 +153,7 @@ class ReinterpretationSupportTests(unittest.TestCase):
 
     def test_directional_cue_in_adjacent_paragraph_counts(self):
         scenes = [
-            scene("CH001_SC001", "维修记录的时间对不上。\\n\\n值班员提到了失窃的量子密钥备份。"),
+            scene("CH001_SC001", "维修记录的时间对不上。\n\n值班员提到了失窃的量子密钥备份。"),
             scene("CH001_SC002", "雨水落在空站台。"),
             scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
         ]

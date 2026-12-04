@@ -1034,6 +1034,12 @@ def markdown_report(report):
             lines.append("  - 前场信息：" + item["evidence"]["earlier_scene_quote"])
             lines.append("  - 后场重解释：" + item["evidence"]["later_scene_quote"])
             lines.append("  - 前文锚点核验：" + item.get("retroactive_support_status", "INSUFFICIENT_EVIDENCE"))
+            lines.append("  - 线索方向性核验：" + item.get("directional_support_status", "INSUFFICIENT_EVIDENCE"))
+            lines.append("  - 锚点提取方式：" + item.get("support_anchor_extractor", "phrase_anchors_stdlib"))
+            if item.get("directional_cue_spans"):
+                lines.append("  - 附近疑点线索：" + "、".join(item["directional_cue_spans"]))
+            for support in item.get("directional_supporting_quotes", [])[:4]:
+                lines.append("  - 方向性证据（" + support["scene_id"] + "，" + support["proximity"] + "）：" + support["quote"].replace("\\n", " "))
             if item.get("supporting_anchor_spans"):
                 lines.append("  - 检出的前文锚点：" + "、".join(item["supporting_anchor_spans"]))
             for support in item.get("supporting_quotes", [])[:4]:

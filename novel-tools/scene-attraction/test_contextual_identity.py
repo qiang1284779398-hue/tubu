@@ -24,6 +24,11 @@ class ContextualIdentityTests(unittest.TestCase):
         r = classify_context_relation("老周离开房间", "他随后刷卡进入仓库")
         self.assertEqual(r["relation"], "unresolved")
 
+    def test_same_broad_type_but_different_action_is_different_event(self):
+        r = classify_context_relation("编号 Z-31 的记录被篡改",
+                                      "编号 Z-31 的记录后来被删除")
+        self.assertEqual(r["relation"], "different_event")
+
     def test_shared_identifier_different_event_is_different_event(self):
         r = classify_context_relation("设备号 CAM-8 被替换",
                                       "CAM-8 设备后来被人拆走")

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from information_atoms import information_fact_atoms, information_atom_delta_candidates
+from information_atoms import (information_fact_atoms, information_atom_delta_candidates, information_atom_coverage)
 
 
 def scene(scene_id, quote):
@@ -43,6 +43,49 @@ class InformationAtomTests(unittest.TestCase):
         middle = {"scene_id": "CH001_SC002", "characters": 400, "state_delta_fingerprint": {"entries": []}}
         right = scene("CH001_SC003", "调查组证实货运清单来自地下档案柜。")
         self.assertEqual(information_atom_delta_candidates([left, middle, right]), [])
+
+    def test_information_coverage_marks_same_value_as_covered(self):
+        left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
+        right = scene("CH001_SC002", "调查组证实维修记录源于旧档案室。")
+        rows = information_atom_coverage([left, right])
+        later = [x for x in rows if x["scene_id"] == "CH001_SC002" and x["relation"] == "source"]
+        self.assertEqual(len(later), 1)
+        self.assertEqual(later[0]["coverage_status"], "COVERED")
+        self.assertEqual(later[0]["coverage_ratio"], 1.0)
+
+    def test_information_coverage_marks_added_scope_as_partial(self):
+        left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
+        right = scene("CH001_SC002", "调查组证实维修记录来自旧档案室北侧隔间。")
+        rows = information_atom_coverage([left, right])
+        later = [x for x in rows if x["scene_id"] == "CH001_SC002" and x["relation"] == "source"]
+        self.assertEqual(len(later), 1)
+        self.assertEqual(later[0]["coverage_status"], "PARTIAL")
+        self.assertGreater(later[0]["coverage_ratio"], 0.25)
+        self.assertLess(later[0]["coverage_ratio"], 0.72)
+
+    def test_information_coverage_marks_new_value_as_new(self):
+        left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
+        right = scene("CH001_SC002", "调查组证实维修记录来自地下档案柜。")
+        rows = information_atom_coverage([left, right])
+        later = [x for x in rows if x["scene_id"] == "CH001_SC002" and x["relation"] == "source"]
+        self.assertEqual(len(later), 1)
+        self.assertEqual(later[0]["coverage_status"], "NEW")
+
+    def test_information_coverage_does_not_match_different_subjects(self):
+        left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
+        right = scene("CH001_SC002", "调查组证实货运清单来自地下档案柜。")
+        rows = information_atom_coverage([left, right])
+        later = [x for x in rows if x["scene_id"] == "CH001_SC002" and x["relation"] == "source"]
+        self.assertEqual(len(later), 1)
+        self.assertEqual(later[0]["coverage_status"], "NEW")
+        self.assertEqual(later[0]["prior_scene_ids"], [])
+
+    def test_actor_relation_is_extracted(self):
+        atoms = information_fact_atoms("门锁更换由周某实施。")
+        self.assertTrue(any(
+            a["relation"] == "actor" and a["value_span"] == "周某"
+            for a in atoms
+        ))
 
     def test_short_scenes_are_ignored(self):
         left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from contextual_identity import classify_context_relation, event_signature
+from contextual_identity import classify_context_relation, event_signature, resolve_local_pronoun_antecedent
 from calibrate_contextual import load_corpus, run_group
 
 
@@ -44,6 +44,35 @@ class ContextualIdentityTests(unittest.TestCase):
         self.assertIn("access", sig["event_types"])
         self.assertIn("BK-17", sig["identifiers"])
         self.assertIn("北岸", sig["location_mentions"])
+
+
+    def test_unique_local_person_antecedent_resolves(self):
+        r = resolve_local_pronoun_antecedent("周师傅走到门口。", "他刷卡进入。")
+        self.assertEqual(r["status"], "RESOLVED_UNIQUE_LOCAL_ANTECEDENT")
+        self.assertEqual(r["selected"]["names"], ["周"])
+
+    def test_two_local_people_remain_ambiguous(self):
+        r = resolve_local_pronoun_antecedent("周师傅和王主任在大厅。", "他走进仓库。")
+        self.assertEqual(r["status"], "UNRESOLVED_MULTIPLE_ANTECEDENTS")
+        self.assertEqual(len(r["candidates"]), 2)
+
+    def test_no_explicit_antecedent_stays_unresolved(self):
+        r = resolve_local_pronoun_antecedent("门突然开了。", "他走进房间。")
+        self.assertEqual(r["status"], "UNRESOLVED_NO_EXPLICIT_ANTECEDENT")
+
+    def test_far_antecedent_stays_unresolved(self):
+        r = resolve_local_pronoun_antecedent("周师傅" + "经过走廊。" * 40, "他走进房间。")
+        self.assertEqual(r["status"], "UNRESOLVED_TOO_DISTANT")
+
+    def test_explicit_aliases_collapse_to_one_candidate(self):
+        r = resolve_local_pronoun_antecedent("周师傅（又称老周）在门口。", "他随后离开。")
+        self.assertEqual(r["status"], "RESOLVED_UNIQUE_LOCAL_ANTECEDENT")
+        self.assertEqual(len(r["candidates"]), 1)
+
+    def test_relation_uses_unique_pronoun_candidate(self):
+        r = classify_context_relation("周师傅在门口刷卡进入。", "他随后刷卡进入仓库。")
+        self.assertEqual(r["relation"], "same_entity")
+        self.assertEqual(r["decision_reason"], "pronoun_has_unique_local_explicit_antecedent")
 
     def test_corpus_shape_and_metrics(self):
         corpus = load_corpus("contextual_calibration_cases.json")

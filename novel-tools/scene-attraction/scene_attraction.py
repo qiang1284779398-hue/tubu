@@ -6,6 +6,7 @@ import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from contextual_identity import audit_cross_paragraph_identity_stability
 from identity_conflicts import audit_identity_attribute_conflicts
+from state_change_counterevidence import audit_state_change_counterevidence
 from collections import Counter
 from pathlib import Path
 
@@ -24,7 +25,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.26.0"
+VERSION = "1.27.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -662,7 +663,8 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
            "interpretation":"heuristic_positions_only"}
     state_changes = state_change_evidence(paras)
     progression = scene_progression_evidence(paras)
-    change_followthrough = state_change_followthrough(paras, state_changes)
+change_followthrough = state_change_followthrough(paras, state_changes)
+    counterevidence = audit_state_change_counterevidence(paras, state_changes)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -688,7 +690,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
+"state_change_dimensions":sorted(state_changes), "state_change_counterevidence":counterevidence,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -944,7 +946,8 @@ def audit_text(text):
                    "information_semantic_reinterpretation_candidates":sum(x.get("flag") == "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION" for x in information_reinterpretation_warnings),
                    "cross_paragraph_identity_boundaries":cross_paragraph_identity["boundary_count"],
                    "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_")),
-                   "identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"]},
+"identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"],
+                    "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes)}
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -967,7 +970,8 @@ def audit_text(text):
                        "信息反向审计只识别显式重新解释词和前场信息原子的词面主体匹配；不证明读者此前形成了某种理解，也不证明新解释真实成立。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "跨段人物身份审计只显示相邻换行段的显式称谓/别名线索；代词不会跨段自动消解，也不自动合并人物。",
-                       "身份属性冲突审计只比较相邻段中同一明确称谓对应的少数固定字段；冲突只是复核候选，不自动判定身份、合并人物或改变场景状态。",
+"身份属性冲突审计只比较相邻段中同一明确称谓对应的少数固定字段；冲突只是复核候选，不自动判定身份、合并人物或改变场景状态。",
+                        "场景内反证审计只检查原状态变化之后的同场景段落、少量维度专属反向词和共享词面锚点；候选不推翻原变化、不改变场景状态。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
 def markdown_report(report):
@@ -991,11 +995,15 @@ def markdown_report(report):
             f"- 主要场景功能候选：{x.get('primary_role_candidate','未识别')}；其他候选：{', '.join(x.get('role_candidates',[])) or '无'}",
             f"- 价值候选：{', '.join(x['value_candidates']) or '未检测到'}",
             f"- 明确状态变化：{', '.join(x.get('state_change_dimensions',[])) or '未检测到（不等于剧情没有变化）'}",
+            f"- 同场景后续反证候选：{x.get('state_change_counterevidence',{}).get('candidate_count',0)}（只供复核，不自动推翻原变化）",
             f"- 后续行为佐证维度：{', '.join(k for k, hits in x.get('state_change_followthrough',{}).items() if any(h['corroborated'] for h in hits)) or '未检测到（不等于变化无效）'}",
             f"- 推进信号：前段压力={arc.get('early_pressure_detected',False)}；中段行动={arc.get('middle_action_detected',False)}；后段变化={arc.get('late_change_signal_detected',False)}；信号集中度={arc.get('signal_concentration',0)}",
             f"- 风险：{', '.join(x['flags']) or '无'}", "",
             "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""
         ]
+        for candidate in x.get("state_change_counterevidence", {}).get("candidates", []):
+            lines.append(f"- 反证候选（{candidate['dimension']}）：原段 {candidate['original_paragraph']}「{candidate['original_quote']}」；后段 {candidate['counterevidence_paragraph']}「{candidate['counterevidence_quote']}」")
+            lines.append("  - 反向触发=" + candidate["counterevidence_trigger"] + "；共同锚点=" + "、".join(candidate["shared_anchors"]) + "；原变化保留；不自动撤销或改变场景状态")
         for kind, items in x["evidence"].items():
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))

@@ -108,7 +108,7 @@
     {
       "case_id": "P16",
       "earlier_text": "两名工作人员进入仓库。",
-      "later_text": "他们检查设备。",
+      "later_text": "其随后检查设备。",
       "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
       "category": "plural_not_supported"
     },

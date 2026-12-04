@@ -290,5 +290,13 @@ class ReinterpretationSupportTests(unittest.TestCase):
         self.assertEqual(result["similarity"], 0.0)
 
 
+    def test_generic_clock_or_record_mentions_do_not_bridge_semantically(self):
+        generic_record = semantic_pair_match("档案放在桌上", "另一份记录放在柜子里")
+        generic_clock = semantic_pair_match("墙上挂着一只钟表", "监控室里有一台摄像机")
+        self.assertFalse(generic_record["matched"])
+        self.assertFalse(generic_clock["matched"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

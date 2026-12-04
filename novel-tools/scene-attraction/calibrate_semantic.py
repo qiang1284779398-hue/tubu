@@ -145,7 +145,7 @@ def main():
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)
     if args.output:
-        Path(args.output).write_text(rendered + "\\n", encoding="utf-8")
+        Path(args.output).write_text(rendered + "\n", encoding="utf-8")
     return 1 if args.strict and not report["strict_policy"]["passed"] else 0
 
 

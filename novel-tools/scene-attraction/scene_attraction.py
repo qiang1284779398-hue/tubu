@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.11.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.12.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage
@@ -22,7 +22,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -909,7 +909,8 @@ def audit_text(text):
                    "information_atom_coverage_rows":len(information_atom_coverage_rows),
                    "information_atom_covered":sum(x["coverage_status"] == "COVERED" for x in information_atom_coverage_rows),
                    "information_atom_partial":sum(x["coverage_status"] == "PARTIAL" for x in information_atom_coverage_rows),
-                   "information_atom_new":sum(x["coverage_status"] == "NEW" for x in information_atom_coverage_rows)},
+                   "information_atom_new":sum(x["coverage_status"] == "NEW" for x in information_atom_coverage_rows),
+                   "information_value_type_counts":dict(Counter(x["information_value_type"] for x in information_atom_coverage_rows))},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -925,6 +926,7 @@ def audit_text(text):
                        "状态变化只提取明确转变词句；隐含变化可能漏检，词面命中也需要人工核对。",
                        "状态变化类型归一化只覆盖少量窄规则；同类候选不证明两场给读者带来相同信息，必须复核原文。",
                        "信息原子账只登记显式关系词两侧的原文片段；对象、关系和值均为词面候选，不是实体消歧或语义事实解析。",
+                       "信息价值类型只按显式关系词和范围词分类；新对象/属性/关系/因果/身份/范围均是候选，不代表文学价值或剧情进步。",
                        "程序不判断张力、情绪感染力、人物魅力或读者是否想继续读。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
@@ -998,7 +1000,7 @@ def markdown_report(report):
         )
         for item in rows:
             lines.append(
-                f"- [{item['coverage_status']}] {item['scene_id']}；对象={item['subject']}；"
+                f"- [{item['coverage_status']}] [{item['information_value_type']}] {item['scene_id']}；对象={item['subject']}；"
                 f"关系={item['relation']}；值={item['value']}；覆盖比例={item['coverage_ratio']:.0%}"
             )
             if item["prior_scene_ids"]:

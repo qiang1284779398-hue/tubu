@@ -1,0 +1,118 @@
+# -*- coding: utf-8 -*-
+"""Conservative lexical information-atom candidates for SAE.
+
+This module records source text fragments around explicit relation cues.
+It does not resolve entities or understand propositions.
+"""
+import re
+
+RELATIONS = [
+    ("source", re.compile(r"(?:来自|源于|出自)(?P<value>[^，。；！？]{2,28})")),
+    ("instrument", re.compile(r"(?:使用|持有|拿着)(?P<value>[^，。；！？]{2,24})")),
+    ("identity", re.compile(r"(?:对应|属于|登记为|记作)(?P<value>[^，。；！？]{2,24})")),
+    ("location", re.compile(r"(?:位于|发生在|存放在)(?P<value>[^，。；！？]{2,24})")),
+    ("cause", re.compile(r"(?:因为|由于|导致|造成)(?P<value>[^，。；！？]{2,24})")),
+    ("identifier", re.compile(r"(?:编号为|编号是|编号)(?P<value>[A-Za-z0-9一二三四五六七八九十-]{2,16})")),
+]
+
+
+def _anchors(text):
+    words = re.findall(r"[A-Za-z0-9]{2,}|[\u4e00-\u9fff]{2,4}", text)
+    stop = {"调查员", "调查组", "调查人员", "警方", "审计组", "记录", "已经", "发现", "证实", "查明"}
+    return {w for w in words if w not in stop}
+
+
+def _shared_spans(left, right):
+    # Independent exact spans, longest first; deliberately lexical only.
+    candidates = []
+    for n in range(min(len(left), len(right)), 1, -1):
+        for i in range(len(left) - n + 1):
+            part = left[i:i+n]
+            j = right.find(part)
+            if j >= 0 and not re.fullmatch(r"[\u4e00-\u9fff]{1,2}", part):
+                candidates.append((n, i, j, part))
+    selected = []
+    for item in candidates:
+        n, i, j, part = item
+        if any(not (i+n <= x[1] or i >= x[1]+x[0]) or
+               not (j+n <= x[2] or j >= x[2]+x[0]) for x in selected):
+            continue
+        selected.append(item)
+    return [x[3] for x in selected]
+
+
+def information_fact_atoms(quote):
+    atoms = []
+    for clause in re.split(r"[。！？；\n]+", quote):
+        clause = clause.strip(" ，,：:")
+        if len(clause) < 6:
+            continue
+        for relation, pattern in RELATIONS:
+            for match in pattern.finditer(clause):
+                value = match.group("value").strip(" ，,：:")
+                subject = clause[:match.start()].strip(" ，,：:")
+                subject = re.sub(
+                    r"^(?:调查员|警方|审计组|调查组|调查人员|记者)?"
+                    r"(?:查明|发现|得知|获悉|证实|确认|查到|指出)?", "", subject
+                )[-18:].strip()
+                if len(subject) < 2 or len(value) < 2:
+                    continue
+                atoms.append({
+                    "subject_span": subject,
+                    "relation": relation,
+                    "value_span": value[:32],
+                    "subject_anchors": sorted(_anchors(subject)),
+                    "value_anchors": sorted(_anchors(value)),
+                    "quote": clause[:180],
+                })
+    unique, seen = [], set()
+    for atom in atoms:
+        key = (atom["subject_span"], atom["relation"], atom["value_span"])
+        if key not in seen:
+            seen.add(key)
+            unique.append(atom)
+    return unique[:12]
+
+
+def information_atom_delta_candidates(chapter_scenes, min_gap=2, max_gap=5, min_chars=260):
+    found = []
+    for i, left in enumerate(chapter_scenes):
+        if left.get("characters", 0) < min_chars:
+            continue
+        left_entries = [e for e in left.get("state_delta_fingerprint", {}).get("entries", [])
+                        if e.get("dimension") == "information"]
+        left_atoms = [a for e in left_entries for a in information_fact_atoms(e.get("quote", ""))]
+        for j in range(i + min_gap, min(len(chapter_scenes), i + max_gap + 1)):
+            right = chapter_scenes[j]
+            if right.get("characters", 0) < min_chars:
+                continue
+            right_entries = [e for e in right.get("state_delta_fingerprint", {}).get("entries", [])
+                             if e.get("dimension") == "information"]
+            right_atoms = [a for e in right_entries for a in information_fact_atoms(e.get("quote", ""))]
+            best = None
+            for a in left_atoms:
+                for b in right_atoms:
+                    if a["relation"] != b["relation"]:
+                        continue
+                    shared = _shared_spans(a["subject_span"], b["subject_span"])
+                    if not shared or _shared_spans(a["value_span"], b["value_span"]):
+                        continue
+                    added = sorted(set(b["value_anchors"]) - set(a["value_anchors"]))
+                    if not added:
+                        continue
+                    score = (len(shared), len(added), len(a["subject_span"]))
+                    if best is None or score > best[0]:
+                        best = (score, a, b, shared, added)
+            if best:
+                _, a, b, shared, added = best
+                found.append({
+                    "left": left["scene_id"], "right": right["scene_id"],
+                    "intervening_scenes": j-i-1,
+                    "subject_overlap": shared[:6], "relation": a["relation"],
+                    "earlier_value": a["value_span"], "later_value": b["value_span"],
+                    "new_value_anchors": added[:8], "status": "REVIEW",
+                    "flag": "POSSIBLE_INFORMATION_ATOM_DELTA",
+                    "interpretation": "lexical_subject_relation_value_delta_candidate_not_semantic_fact",
+                    "evidence": {"left_atom": a["quote"], "right_atom": b["quote"]},
+                })
+    return found

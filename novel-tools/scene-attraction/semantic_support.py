@@ -218,7 +218,7 @@ def extract_referent_anchors(text):
         if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
             import jieba.posseg as pseg
             for word, flag in pseg.cut(text):
-                if flag in {"nr", "ns", "nt", "nz"} and len(word) >= 2:
+                if flag in {"nr", "nt", "nz"} and len(word) >= 2:
                     if word not in _REFERENT_STOP:
                         anchors.add(word)
     except ImportError:

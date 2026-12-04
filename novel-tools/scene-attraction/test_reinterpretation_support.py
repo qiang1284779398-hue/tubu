@@ -119,5 +119,73 @@ class ReinterpretationSupportTests(unittest.TestCase):
         )
 
 
+    def test_anchor_near_time_or_record_anomaly_gets_directional_support(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录的时间对不上。值班员曾提到失窃的量子密钥备份。"),
+            scene("CH001_SC002", "雨水落在空站台。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+        self.assertEqual(result["directional_support_status"], "DIRECTIONAL_CUE_FOUND")
+        self.assertIn("时间对不上", result["directional_cue_spans"])
+
+    def test_plain_repeated_anchor_without_anomaly_is_anchor_only(self):
+        scenes = [
+            scene("CH001_SC001", "值班员提到了失窃的量子密钥备份，随后离开。"),
+            scene("CH001_SC002", "雨水落在空站台。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+        self.assertEqual(result["directional_support_status"], "ANCHOR_ONLY_NO_DIRECTION")
+
+    def test_directional_cue_far_from_anchor_does_not_count(self):
+        scenes = [
+            scene("CH001_SC001", "时间对不上。" + ("普通环境描写。" * 45)
+                  + "值班员曾提到失窃的量子密钥备份。"),
+            scene("CH001_SC002", "雨水落在空站台。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+        self.assertEqual(result["directional_support_status"], "ANCHOR_ONLY_NO_DIRECTION")
+
+    def test_directional_cue_in_adjacent_paragraph_counts(self):
+        scenes = [
+            scene("CH001_SC001", "维修记录的时间对不上。\\n\\n值班员提到了失窃的量子密钥备份。"),
+            scene("CH001_SC002", "雨水落在空站台。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["directional_support_status"], "DIRECTIONAL_CUE_FOUND")
+
+    def test_person_or_place_only_does_not_create_directional_support(self):
+        scenes = [
+            scene("CH001_SC001", "罗青主任在北岸仓库门口等候。"),
+            scene("CH001_SC002", "空荡的走廊没有人。"),
+            scene("CH001_SC003", "维修记录其实来自北岸仓库。"),
+        ]
+        result = information_reinterpretation_support(
+            scenes, [candidate("北岸仓库", ["维修记录"])]
+        )[0]
+        self.assertIn(result["directional_support_status"], {
+            "NO_ANCHOR_OR_DIRECTION", "INSUFFICIENT_EVIDENCE", "ANCHOR_ONLY_NO_DIRECTION"
+        })
+        self.assertNotEqual(result["directional_support_status"], "DIRECTIONAL_CUE_FOUND")
+
+    def test_later_scene_cue_cannot_backfill_directional_support(self):
+        scenes = [
+            scene("CH001_SC001", "值班员曾提到失窃的量子密钥备份。"),
+            scene("CH001_SC002", "保安检查门锁。"),
+            scene("CH001_SC003", "维修记录其实来自失窃的量子密钥备份。"),
+            scene("CH001_SC004", "时间对不上，记录明显被篡改。"),
+        ]
+        result = information_reinterpretation_support(scenes, [candidate()])[0]
+        self.assertEqual(result["directional_support_status"], "ANCHOR_ONLY_NO_DIRECTION")
+        self.assertNotIn("CH001_SC004", result["supporting_scene_ids"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1015,6 +1015,11 @@ def markdown_report(report):
             f"- 风险：{', '.join(x['flags']) or '无'}", "",
             "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""
         ]
+        for claim in x.get("resource_realization", {}).get("claims", []):
+            lines.append(f"- 资源/权限宣称（第 {claim['claim_paragraph']} 段）：{claim['status']}；原文：「{claim['claim_quote']}」")
+            operational = claim.get("operational_evidence")
+            if operational:
+                lines.append(f"  - 后续操作（第 {operational['paragraph']} 段）：{operational['status']}；操作：「{operational['operation_quote']}」；结果：「{operational['outcome_quote']}」；绑定={operational['binding_strength']}")
         for candidate in x.get("state_change_counterevidence", {}).get("candidates", []):
             lines.append(f"- 反证候选（{candidate['dimension']}）：原段 {candidate['original_paragraph']}「{candidate['original_quote']}」；后段 {candidate['counterevidence_paragraph']}「{candidate['counterevidence_quote']}」")
             lines.append("  - 反向触发=" + candidate["counterevidence_trigger"] + "；共同锚点=" + "、".join(candidate["shared_anchors"]) + "；原变化保留；不自动撤销或改变场景状态")

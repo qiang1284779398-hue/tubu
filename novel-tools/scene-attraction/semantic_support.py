@@ -79,41 +79,92 @@ def _cosine(left, right):
     return dot / (left_norm * right_norm)
 
 
-def semantic_pair_match(earlier_text, later_text, encoder=None, threshold=None):
-    """Return a conservative candidate match; never asserts causal support."""
-    earlier_text = str(earlier_text or "").strip()
+_VECTOR_CACHE = {}
+
+
+def _encode_vectors(encoder, texts, use_cache=False):
+    """Encode a batch once; cache only the configured local production encoder."""
+    unique = list(dict.fromkeys(str(text) for text in texts))
+    cached_encoder = use_cache and encoder is _ENCODER
+    result = {}
+    missing = []
+    for text in unique:
+        if cached_encoder and text in _VECTOR_CACHE:
+            result[text] = _VECTOR_CACHE[text]
+        else:
+            missing.append(text)
+    if missing:
+        vectors = encoder.encode(missing, normalize_embeddings=True)
+        for text, vector in zip(missing, vectors):
+            value = tuple(float(x) for x in (
+                vector.tolist() if hasattr(vector, "tolist") else vector
+            ))
+            result[text] = value
+            if cached_encoder:
+                _VECTOR_CACHE[text] = value
+        if cached_encoder and len(_VECTOR_CACHE) > 2048:
+            for key in list(_VECTOR_CACHE)[:len(_VECTOR_CACHE) - 2048]:
+                _VECTOR_CACHE.pop(key, None)
+    return result
+
+
+def semantic_pair_match_many(earlier_texts, later_text, encoder=None, threshold=None):
+    """Batch-match many earlier sentences against one reveal sentence."""
     later_text = str(later_text or "").strip()
-    if len(earlier_text) < 5 or len(later_text) < 5:
-        return {"matched": False, "backend": "insufficient_text",
-                "similarity": None, "shared_concepts": []}
-    shared = sorted(set(_concepts(earlier_text)) & set(_concepts(later_text)))
-    backend_status = "concept_bridge_only"
-    similarity = None
-    if encoder is None:
-        encoder, backend_status = _load_local_encoder()
-    if encoder is not None:
-        try:
-            vectors = encoder.encode([earlier_text, later_text], normalize_embeddings=True)
-            similarity = round(_cosine(vectors[0], vectors[1]), 4)
-            backend_status = "sentence_transformers_local"
-        except Exception as exc:
-            backend_status = "embedding_error:" + type(exc).__name__
+    earlier_texts = [str(text or "").strip() for text in earlier_texts]
     if threshold is None:
         try:
             threshold = float(os.environ.get("SAE_SEMANTIC_THRESHOLD", "0.58"))
         except ValueError:
             threshold = 0.58
-    embedding_match = similarity is not None and similarity >= threshold
-    return {
-        "matched": bool(shared or embedding_match),
-        "backend": backend_status,
-        "similarity": similarity,
-        "threshold": threshold if similarity is not None else None,
-        "shared_concepts": shared,
-        "match_basis": ("shared_domain_concept_bridge" if shared else
-                        "local_sentence_embedding_threshold" if embedding_match else
-                        "no_semantic_match"),
-    }
+    active_encoder = encoder
+    backend_status = "concept_bridge_only"
+    if active_encoder is None:
+        active_encoder, backend_status = _load_local_encoder()
+    elif active_encoder is not None:
+        backend_status = "sentence_transformers_local"
+    valid = [text for text in earlier_texts if len(text) >= 5]
+    vectors = {}
+    if active_encoder is not None and len(later_text) >= 5 and valid:
+        try:
+            vectors = _encode_vectors(active_encoder, valid + [later_text],
+                                      use_cache=(encoder is None))
+        except Exception as exc:
+            backend_status = "embedding_error:" + type(exc).__name__
+            vectors = {}
+    results = []
+    for earlier_text in earlier_texts:
+        if len(earlier_text) < 5 or len(later_text) < 5:
+            results.append({
+                "matched": False, "backend": "insufficient_text",
+                "similarity": None, "shared_concepts": [],
+            })
+            continue
+        shared = sorted(set(_concepts(earlier_text)) & set(_concepts(later_text)))
+        similarity = None
+        if earlier_text in vectors and later_text in vectors:
+            similarity = round(_cosine(vectors[earlier_text], vectors[later_text]), 4)
+        embedding_match = similarity is not None and similarity >= threshold
+        results.append({
+            "matched": bool(shared or embedding_match),
+            "backend": backend_status,
+            "similarity": similarity,
+            "threshold": threshold if similarity is not None else None,
+            "shared_concepts": shared,
+            "match_basis": (
+                "shared_domain_concept_bridge" if shared else
+                "local_sentence_embedding_threshold" if embedding_match else
+                "no_semantic_match"
+            ),
+        })
+    return results
+
+
+def semantic_pair_match(earlier_text, later_text, encoder=None, threshold=None):
+    """Single-pair compatibility wrapper around the batched semantic matcher."""
+    return semantic_pair_match_many(
+        [earlier_text], later_text, encoder=encoder, threshold=threshold
+    )[0]
 
 
 def split_evidence_sentences(text, max_sentences=60):

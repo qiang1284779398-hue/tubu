@@ -3,7 +3,7 @@
 """SAE v1.10.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
-from information_atoms import information_atom_delta_candidates
+from information_atoms import information_atom_delta_candidates, information_atom_coverage
 from collections import Counter
 from pathlib import Path
 
@@ -854,6 +854,9 @@ def audit_text(text):
     information_atom_delta_warnings = []
     for chapter_scenes in by_chapter.values():
         information_atom_delta_warnings.extend(information_atom_delta_candidates(chapter_scenes))
+    information_atom_coverage_rows = []
+    for chapter_scenes in by_chapter.values():
+        information_atom_coverage_rows.extend(information_atom_coverage(chapter_scenes))
     normalized_state_delta_repeat_warnings = []
     for chapter_scenes in by_chapter.values():
         normalized_inputs = [
@@ -902,13 +905,18 @@ def audit_text(text):
                    "state_delta_repeat_warnings":len(state_delta_repeat_warnings),
                    "normalized_state_delta_repeat_warnings":len(normalized_state_delta_repeat_warnings),
                    "information_progression_candidates":len(information_progression_warnings),
-                   "information_atom_delta_candidates":len(information_atom_delta_warnings)},
+                   "information_atom_delta_candidates":len(information_atom_delta_warnings),
+                   "information_atom_coverage_rows":len(information_atom_coverage_rows),
+                   "information_atom_covered":sum(x["coverage_status"] == "COVERED" for x in information_atom_coverage_rows),
+                   "information_atom_partial":sum(x["coverage_status"] == "PARTIAL" for x in information_atom_coverage_rows),
+                   "information_atom_new":sum(x["coverage_status"] == "NEW" for x in information_atom_coverage_rows)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
         "normalized_state_delta_repeat_warnings":normalized_state_delta_repeat_warnings,
         "information_progression_candidates":information_progression_warnings,
         "information_atom_delta_candidates":information_atom_delta_warnings,
+        "information_atom_coverage":information_atom_coverage_rows,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -980,6 +988,27 @@ def markdown_report(report):
             )
             lines.append("  - 前场信息：" + item["evidence"]["left_change_quote"].replace("\\n", " "))
             lines.append("  - 后场信息：" + item["evidence"]["right_change_quote"].replace("\\n", " "))
+        lines.append("")
+    if report.get("information_atom_coverage"):
+        rows = report["information_atom_coverage"]
+        lines += ["## 读者信息覆盖估算（词面候选）", ""]
+        lines.append(
+            f"- 已覆盖：{s.get('information_atom_covered', 0)}；部分新增："
+            f"{s.get('information_atom_partial', 0)}；新信息候选：{s.get('information_atom_new', 0)}"
+        )
+        for item in rows:
+            lines.append(
+                f"- [{item['coverage_status']}] {item['scene_id']}；对象={item['subject']}；"
+                f"关系={item['relation']}；值={item['value']}；覆盖比例={item['coverage_ratio']:.0%}"
+            )
+            if item["prior_scene_ids"]:
+                lines.append(
+                    "  - 对照前场：" + "、".join(item["prior_scene_ids"]) +
+                    "；此前值=" + "、".join(item["prior_values"])
+                )
+            if item["new_value_anchors"]:
+                lines.append("  - 新增词面片段：" + "、".join(item["new_value_anchors"]))
+            lines.append("  - 原文：" + item["evidence"].replace("\n", " "))
         lines.append("")
     if report.get("information_atom_delta_candidates"):
         lines += ["## 信息原子增量候选（词面片段，仅供复核）", ""]

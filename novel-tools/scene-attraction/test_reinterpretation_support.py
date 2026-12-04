@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from information_atoms import information_reinterpretation_support
-from scene_attraction import audit_text
+from information_atoms import information_reinterpretation_support, information_semantic_reinterpretation_candidates
+from scene_attraction import audit_text, markdown_report
 
 
 def scene(scene_id, body):
@@ -185,6 +185,84 @@ class ReinterpretationSupportTests(unittest.TestCase):
         self.assertEqual(result["directional_support_status"], "ANCHOR_ONLY_NO_DIRECTION")
         self.assertNotIn("CH001_SC004", result["supporting_scene_ids"])
 
+
+
+    def test_cross_expression_time_clue_is_found_without_shared_keywords(self):
+        scenes = [
+            {
+                "scene_id": "CH001_SC001",
+                "characters": 300,
+                "_body_for_compare": "墙上的钟表慢了七分钟。守夜人反复看了一眼表盘。",
+            },
+            {
+                "scene_id": "CH001_SC002",
+                "characters": 300,
+                "_body_for_compare": "走廊里只剩风声。灯光闪了两次。",
+            },
+            {
+                "scene_id": "CH001_SC003",
+                "characters": 300,
+                "_body_for_compare": "调查员终于发现，监控时间其实被人为修改过。",
+                "state_delta_fingerprint": {"entries": [{
+                    "dimension": "information",
+                    "quote": "调查员终于发现，监控时间其实被人为修改过。",
+                }]},
+            },
+        ]
+        found = information_semantic_reinterpretation_candidates(scenes)
+        self.assertTrue(found)
+        self.assertEqual(found[0]["left"], "CH001_SC001")
+        self.assertEqual(found[0]["right"], "CH001_SC003")
+        self.assertIn("time_discrepancy", found[0]["semantic_support_matches"][0]["shared_concepts"])
+        self.assertEqual(found[0]["status"], "REVIEW")
+
+    def test_unrelated_earlier_sentence_is_not_semantic_candidate(self):
+        scenes = [
+            {
+                "scene_id": "CH001_SC001",
+                "characters": 300,
+                "_body_for_compare": "院子里的桂花开了，空气里都是香气。",
+            },
+            {
+                "scene_id": "CH001_SC002",
+                "characters": 300,
+                "_body_for_compare": "调查员终于发现，监控时间其实被人为修改过。",
+                "state_delta_fingerprint": {"entries": [{
+                    "dimension": "information",
+                    "quote": "调查员终于发现，监控时间其实被人为修改过。",
+                }]},
+            },
+        ]
+        self.assertEqual(information_semantic_reinterpretation_candidates(scenes), [])
+
+    def test_semantic_candidate_never_uses_scene_after_reveal(self):
+        scenes = [
+            {
+                "scene_id": "CH001_SC001", "characters": 300,
+                "_body_for_compare": "值班员在纸上写下普通巡逻路线。",
+            },
+            {
+                "scene_id": "CH001_SC002", "characters": 300,
+                "_body_for_compare": "调查员终于发现，监控时间其实被人为修改过。",
+                "state_delta_fingerprint": {"entries": [{
+                    "dimension": "information",
+                    "quote": "调查员终于发现，监控时间其实被人为修改过。",
+                }]},
+            },
+            {
+                "scene_id": "CH001_SC003", "characters": 300,
+                "_body_for_compare": "墙上的钟表慢了七分钟。",
+            },
+        ]
+        self.assertEqual(information_semantic_reinterpretation_candidates(scenes), [])
+
+    def test_audit_report_exposes_semantic_candidate_count_and_markdown(self):
+        first = "墙上的钟表慢了七分钟。" + ("守夜人反复看了一眼表盘。" * 30)
+        second = "调查员终于发现，监控时间其实被人为修改过。" + ("他重新核对监控记录。" * 30)
+        report = audit_text("第一章\\n\\n" + first + "\\n\\n***\\n\\n" + second)
+        self.assertIn("information_semantic_reinterpretation_candidates", report["summary"])
+        self.assertGreaterEqual(report["summary"]["information_semantic_reinterpretation_candidates"], 0)
+        self.assertIn("跨表达语义关联", markdown_report(report))
 
 
 if __name__ == "__main__":

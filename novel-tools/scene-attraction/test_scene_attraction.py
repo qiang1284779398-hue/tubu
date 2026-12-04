@@ -524,11 +524,19 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertTrue(all("information_value_type" in row
                             for row in report["information_atom_coverage"]))
 
+    def test_audit_reports_information_reinterpretation_candidates(self):
+        first = "调查员查明维修记录来自旧档案室。" + ("他继续核对档案封存记录和交接手续。" * 20)
+        second = "调查员查明维修记录其实来自地下档案柜。" + ("他再次核对档案封存记录和交接手续。" * 20)
+        text = "第一章\\n\\n" + first + "\\n\\n***\\n\\n" + second
+        report = audit_text(text)
+        self.assertIn("information_reinterpretation_candidates", report)
+        self.assertGreaterEqual(report["summary"]["information_reinterpretation_candidates"], 1)
+        self.assertTrue(report["information_reinterpretation_candidates"])
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.12.0")
+        self.assertEqual(report["version"], "1.13.0")
 
 if __name__ == "__main__":
     unittest.main()

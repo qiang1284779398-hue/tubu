@@ -357,17 +357,33 @@ def _transition_match_is_asserted(text, match, label):
     The identity-attribution class intentionally contains '不是/并非' as its
     positive factual pattern, so those tokens are not globally treated as negation.
     """
-    left = max(text.rfind(mark, 0, match.start()) for mark in "。！？；\n")
-    right_candidates = [text.find(mark, match.end()) for mark in "。！？；\n"]
+    # Isolate the smallest adversative clause containing this match.
+    # A plan/rumour in one clause must not suppress a separate completed fact
+    # after “但/然而/不过/可是/另一方面”.
+    spans = []
+    start = 0
+    for boundary in re.finditer(r"(?:但(?:是)?|然而|不过|可是|另一方面|反而|与此同时)", text):
+        if start < boundary.start():
+            spans.append((start, boundary.start()))
+        start = boundary.end()
+    if start < len(text):
+        spans.append((start, len(text)))
+    containing = next(((x, y) for x, y in spans if x <= match.start() < y),
+                      (0, len(text)))
+    segment = text[containing[0]:containing[1]]
+
+    # Then narrow to the punctuation-delimited clause inside that segment.
+    local_start = match.start() - containing[0]
+    local_end = match.end() - containing[0]
+    left = max(segment.rfind(mark, 0, local_start) for mark in "。！？；\n")
+    right_candidates = [segment.find(mark, local_end) for mark in "。！？；\n"]
     right_candidates = [pos for pos in right_candidates if pos >= 0]
-    clause = text[left + 1:(min(right_candidates) if right_candidates else len(text))]
+    clause = segment[left + 1:(min(right_candidates) if right_candidates else len(segment))]
     if UNASSERTED_TRANSITION_CUES.search(clause):
         return False
     if DENIED_CLAIM_CUES.search(clause):
         return False
-    # A phrase like “安全屋的位置已经暴露” is asserted; “安全屋的位置暴露
-    # 的计划尚未执行” is not. The generic cues above catch most, this catches
-    # explicit post-event qualification not covered by punctuation.
+    # Explicit post-event qualifications not covered by punctuation.
     if re.search(r"(?:尚未执行|尚未实施|没有发生|并未发生|仍未发生|只是提案|只是讨论)", clause):
         return False
     return True

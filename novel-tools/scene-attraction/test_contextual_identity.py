@@ -30,8 +30,8 @@ class ContextualIdentityTests(unittest.TestCase):
         self.assertEqual(r["relation"], "different_event")
 
     def test_explicit_alias_is_same_entity(self):
-        r = classify_context_relation("周师傅（老周）在仓库刷卡进入",
-                                      "老周在仓库刷卡进入")
+        r = classify_context_relation("周师傅（又称老周）在仓库刷卡进入",
+                                      "老周（又称周师傅）在仓库刷卡进入")
         self.assertEqual(r["relation"], "same_entity")
 
     def test_event_signature_has_auditable_fields(self):

@@ -69,7 +69,7 @@ def _person_candidates(text):
 
 
 _POV_SWITCH_PATTERNS = (
-    re.compile(r"(?:视角转到|切换到|改用)[^，。；]{0,12}视角"),
+    re.compile(r"(?:视角转到|切换到|改用)[^，。；]{0,12}"),
     re.compile(r"镜头切到[^，。；]{0,12}"),
 )
 

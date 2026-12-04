@@ -255,8 +255,10 @@ def classify_context_relation(earlier_context, later_context):
         relation, reason = "same_entity", "shared_explicit_person_and_event_type"
     elif shared_people:
         relation, reason = "same_entity", "shared_explicit_person_name"
-    elif pronoun_resolution["status"] == "RESOLVED_UNIQUE_LOCAL_ANTECEDENT":
-        relation, reason = "same_entity", "pronoun_has_unique_local_explicit_antecedent"
+    elif pronoun_resolution["status"] in (
+            "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+            "RESOLVED_BY_EXPLICIT_EVENT_ROLE"):
+        relation, reason = "same_entity", "pronoun_has_supported_local_antecedent"
     elif pronoun_only:
         relation, reason = "unresolved", "pronoun_without_unique_explicit_antecedent"
     else:

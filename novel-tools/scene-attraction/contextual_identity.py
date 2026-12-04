@@ -47,7 +47,7 @@ def _person_candidates(text):
     text = str(text or "")
     found = set()
     for title in _PERSON_TITLES:
-        for m in re.finditer(r"([\u4e00-\u9fff]{2,3})" + re.escape(title), text):
+        for m in re.finditer(r"([\u4e00-\u9fff]{1,3})" + re.escape(title), text):
             found.add(m.group(1))
     for group in _alias_groups(text):
         found.update(group)

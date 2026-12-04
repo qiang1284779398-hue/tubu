@@ -14,28 +14,28 @@ _ENCODER_STATUS = "disabled"
 
 _CONCEPT_PATTERNS = {
     "time_discrepancy": re.compile(
-        r"钟表.{0,8}(?:慢|快|停)|时钟.{0,8}(?:慢|快|停)|"
+        r"钟表.{0,8}(?:慢|快)|时钟.{0,8}(?:慢|快)|"
         r"(?:慢|快).{0,8}(?:钟表|时钟|分钟|秒)|"
-        r"监控时间.{0,8}(?:修改|篡改|异常|不一致|对不上)|"
+        r"监控时间.{0,8}(?:修改|调整|篡改|异常|不一致|对不上)|"
         r"时间.{0,8}(?:修改|篡改|不一致|对不上|异常)|校时异常|时差异常"
     ),
     "record_tampering": re.compile(
-        r"(?:记录|日志|档案|数据|文件|报告).{0,8}(?:篡改|伪造|删除|替换|修改|不一致)|"
-        r"(?:篡改|伪造|删除|替换|修改).{0,8}(?:记录|日志|档案|数据|文件|报告)"
+        r"(?:记录|日志|档案|数据|文件|报告).{0,8}(?:篡改|伪造|删除|删改|替换|修改|不一致)|"
+        r"(?:篡改|伪造|删除|删改|替换|修改).{0,8}(?:记录|日志|档案|数据|文件|报告)"
     ),
     "identity_mismatch": re.compile(
-        r"冒名|假身份|身份不符|身份被盗|指纹不符|声纹不符|人脸识别失败|"
-        r"不是本人|他人登录|账号.{0,6}(?:盗用|冒用)"
+        r"冒名|冒用|冒名顶替|假身份|身份不符|身份被盗|指纹不符|声纹不符|人脸识别失败|"
+        r"不是本人|他人登录|账号.{0,6}(?:盗用|冒用)|(?:盗用|冒用).{0,8}账号"
     ),
     "location_discrepancy": re.compile(
         r"位置.{0,8}(?:异常|漂移|不符|对不上)|定位.{0,8}(?:漂移|异常|不符)|"
-        r"坐标不符|不在现场|现场.{0,6}(?:无人|没人)|"
+        r"坐标不符|地点.{0,8}(?:不符|不一致|对不上)|不在现场|现场.{0,6}(?:无人|没人)|"
         r"门禁记录.{0,8}(?:异常|不一致|对不上)|"
         r"监控画面.{0,8}(?:地点|位置).{0,8}(?:不符|不一致)"
     ),
     "source_mismatch": re.compile(
         r"来源不明|来源不符|来源.{0,8}(?:伪造|篡改|错误)|并非.{0,8}来源|"
-        r"实际来源|真正来源|发件地址|发送源"
+        r"实际来源|真正来源|真实发件|发件服务器|发件地址|发送源"
     ),
 }
 
@@ -65,7 +65,25 @@ def _load_local_encoder():
 
 def _concepts(text):
     text = str(text or "")
-    return sorted(name for name, pattern in _CONCEPT_PATTERNS.items() if pattern.search(text))
+    found = []
+    for name, pattern in _CONCEPT_PATTERNS.items():
+        if not pattern.search(text):
+            continue
+        # Suppress common homographs that are not evidence tampering or
+        # identity fraud in context (e.g. typography edits, actors/substitutes).
+        if name == "record_tampering":
+            has_integrity_cue = re.search(
+                r"篡改|伪造|删除|删改|替换|造假|涂改|不一致", text
+            )
+            if re.search(r"格式|字体|排版|字号", text) and not has_integrity_cue:
+                continue
+        if name == "identity_mismatch":
+            if re.search(r"演员|出演|替身|舞台|表演", text) and not re.search(
+                r"门禁|账号|登录|指纹|声纹|人脸|证件|身份|刷卡", text
+            ):
+                continue
+        found.append(name)
+    return sorted(found)
 
 
 def _cosine(left, right):

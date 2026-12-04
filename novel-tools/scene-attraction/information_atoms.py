@@ -8,6 +8,7 @@ import re
 
 RELATIONS = [
     ("source", re.compile(r"(?:来自|源于|出自)(?P<value>[^，。；！？]{2,28})")),
+    ("actor", re.compile(r"由(?P<value>[^，。；！？]{2,16}?)(?:实施|操作|伪造|更换|修改|签发|刷卡)")),
     ("instrument", re.compile(r"(?:使用|持有|拿着)(?P<value>[^，。；！？]{2,24})")),
     ("identity", re.compile(r"(?:对应|属于|登记为|记作)(?P<value>[^，。；！？]{2,24})")),
     ("location", re.compile(r"(?:位于|发生在|存放在)(?P<value>[^，。；！？]{2,24})")),
@@ -116,3 +117,83 @@ def information_atom_delta_candidates(chapter_scenes, min_gap=2, max_gap=5, min_
                     "evidence": {"left_atom": a["quote"], "right_atom": b["quote"]},
                 })
     return found
+
+
+
+def _coverage_units(value):
+    """Return conservative comparison units: English words or Chinese bigrams."""
+    units = set()
+    for token in re.findall(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+", value.lower()):
+        if re.fullmatch(r"[A-Za-z0-9]+", token):
+            if len(token) >= 2:
+                units.add(token)
+        else:
+            units.update(token[i:i+2] for i in range(len(token)-1))
+    return units
+
+
+def _value_coverage(prior_value, later_value):
+    prior = _coverage_units(prior_value)
+    later = _coverage_units(later_value)
+    if not later:
+        return 0.0
+    return len(prior & later) / len(later)
+
+
+def information_atom_coverage(chapter_scenes, min_chars=260,
+                              covered_threshold=0.72, new_threshold=0.25):
+    """Estimate how much of each later explicit information atom is lexically covered.
+
+    Only earlier scenes in this chapter are considered. The ratio is overlap
+    of simple text units in the later value, not a semantic novelty score.
+    """
+    history = []
+    results = []
+    for scene in chapter_scenes:
+        if scene.get("characters", 0) < min_chars:
+            continue
+        entries = [e for e in scene.get("state_delta_fingerprint", {}).get("entries", [])
+                   if e.get("dimension") == "information"]
+        current_atoms = [a for e in entries
+                         for a in information_fact_atoms(e.get("quote", ""))]
+        for atom in current_atoms:
+            matches = []
+            for prior_scene_id, prior_atom in history:
+                if atom["relation"] != prior_atom["relation"]:
+                    continue
+                shared_subject = _shared_spans(atom["subject_span"], prior_atom["subject_span"])
+                if not shared_subject:
+                    continue
+                ratio = _value_coverage(prior_atom["value_span"], atom["value_span"])
+                matches.append((ratio, prior_scene_id, prior_atom, shared_subject))
+            if not matches:
+                status, best_ratio, prior_ids, prior_values, shared = "NEW", 0.0, [], [], []
+                new_units = sorted(_anchors(atom["value_span"]))
+            else:
+                matches.sort(key=lambda x: (x[0], len(x[3])), reverse=True)
+                best_ratio, _, best_atom, shared = matches[0]
+                prior_ids = list(dict.fromkeys(x[1] for x in matches))
+                prior_values = list(dict.fromkeys(x[2]["value_span"] for x in matches))
+                if best_ratio >= covered_threshold:
+                    status = "COVERED"
+                elif best_ratio <= new_threshold:
+                    status = "NEW"
+                else:
+                    status = "PARTIAL"
+                new_units = sorted(_anchors(atom["value_span"]) - _anchors(best_atom["value_span"]))
+            results.append({
+                "scene_id": scene["scene_id"],
+                "subject": atom["subject_span"],
+                "relation": atom["relation"],
+                "value": atom["value_span"],
+                "coverage_ratio": round(best_ratio, 3),
+                "coverage_status": status,
+                "prior_scene_ids": prior_ids[:8],
+                "prior_values": prior_values[:5],
+                "shared_subject": shared[:5],
+                "new_value_anchors": new_units[:8],
+                "evidence": atom["quote"],
+                "interpretation": "lexical_overlap_estimate_not_semantic_novelty",
+            })
+        history.extend((scene["scene_id"], atom) for atom in current_atoms)
+    return results

@@ -7,6 +7,7 @@ from information_atoms import information_atom_delta_candidates, information_ato
 from contextual_identity import audit_cross_paragraph_identity_stability
 from identity_conflicts import audit_identity_attribute_conflicts
 from state_change_counterevidence import audit_state_change_counterevidence, audit_state_change_effectiveness
+from result_realization import audit_resource_realization
 from state_object_binding import binding_compatibility
 from collections import Counter
 from pathlib import Path
@@ -26,7 +27,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.30.0"
+VERSION = "1.31.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -671,6 +672,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     change_followthrough = state_change_followthrough(paras, state_changes)
     counterevidence = audit_state_change_counterevidence(paras, state_changes)
     effectiveness = audit_state_change_effectiveness(paras, state_changes, change_followthrough, counterevidence)
+    resource_realization = audit_resource_realization(paras, state_changes)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -696,7 +698,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "state_change_effectiveness":effectiveness, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
+        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "state_change_effectiveness":effectiveness, "resource_realization":resource_realization, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -958,7 +960,7 @@ def audit_text(text):
                    "state_change_effectiveness_rows":sum(x["state_change_effectiveness"]["candidate_count"] for x in all_scenes),
                    "state_change_effectiveness_unverified":sum(row["status"] == "CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
                    "state_change_effectiveness_reversed":sum(row["status"] == "REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
-                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"])},
+                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]), "resource_realization_claims":sum(x["resource_realization"]["candidate_count"] for x in all_scenes), "resource_realization_success_candidates":sum(row["status"] == "OBSERVABLE_SUCCESS_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_blocked_candidates":sum(row["status"] == "OPERATION_BLOCKED_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_unverified":sum(row["status"] == "CLAIM_WITHOUT_OPERATIONAL_TRACE" for x in all_scenes for row in x["resource_realization"]["claims"])},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,

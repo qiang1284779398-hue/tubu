@@ -176,20 +176,21 @@ def state_change_evidence(paras):
     for dimension, pattern in STATE_CHANGE_PATTERNS.items():
         hits = []
         for i, paragraph in enumerate(paras):
-            match = pattern.search(paragraph)
-            if match:
+            # A paragraph may contain an unasserted proposal followed by a
+            # completed fact of the same dimension. Inspect every match rather
+            # than allowing the first rejected match to hide later evidence.
+            for match in pattern.finditer(paragraph):
                 # First retain the close-prefix guard, then apply the same
                 # clause/adversative assertion guard used by normalized classes.
-                # This catches long-distance conditionals and reported rumours
-                # without letting an unasserted clause suppress a later fact.
                 prefix = paragraph[max(0, match.start() - 6):match.start()]
                 if re.search(r"(?:想|希望|打算|准备|试图|担心|害怕|避免|是否|可能|如何|怎样|未能|没有|并未)$", prefix):
                     continue
                 if not _transition_match_is_asserted(paragraph, match, dimension):
                     continue
                 hits.append({"paragraph":i + 1, "trigger":match.group(0), "quote":paragraph[:220]})
-                if len(hits) >= 3:
-                    break
+                break
+            if len(hits) >= 3:
+                break
         if hits:
             found[dimension] = hits
     return found

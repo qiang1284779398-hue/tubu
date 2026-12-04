@@ -24,6 +24,16 @@ _EVENT_PATTERNS = {
     "damage": r"损坏|烧毁|破坏|爆炸|断裂",
 }
 _EVENT_RE = {k: re.compile(v) for k, v in _EVENT_PATTERNS.items()}
+_EVENT_ACTIONS = {
+    "access": ("刷卡", "进入", "进门", "开门", "登录", "闯入"),
+    "tampering": ("篡改", "伪造", "删改", "删除", "替换", "涂改"),
+    "theft": ("偷走", "盗走", "失窃", "被盗", "拿走", "窃取"),
+    "transfer": ("交接", "转交", "移交", "交付", "送达", "签收"),
+    "meeting": ("会面", "见面", "碰面", "约见", "谈话"),
+    "communication": ("来电", "通话", "发信", "邮件", "短信", "联系"),
+    "discovery": ("发现", "查明", "查到", "揭露", "证实", "确认"),
+    "damage": ("损坏", "烧毁", "破坏", "爆炸", "断裂"),
+}
 _LOCATION_WORDS = ("仓库", "医院", "车站", "办公室", "北岸", "南门", "大厅", "港区")
 
 
@@ -61,6 +71,7 @@ def event_signature(text):
     text = str(text or "")
     return {
         "event_types": sorted(k for k, p in _EVENT_RE.items() if p.search(text)),
+        "event_actions": sorted(a for actions in _EVENT_ACTIONS.values() for a in actions if a in text),
         "identifiers": sorted(_explicit_ids(text)),
         "person_candidates": sorted(_person_candidates(text)),
         "location_mentions": sorted(w for w in _LOCATION_WORDS if w in text),
@@ -76,10 +87,11 @@ def classify_context_relation(earlier_context, later_context):
     shared_entities = sorted((set(ls["identifiers"]) | set(ls["person_candidates"])) &
                              (set(rs["identifiers"]) | set(rs["person_candidates"])))
     shared_events = sorted(set(ls["event_types"]) & set(rs["event_types"]))
+    shared_actions = sorted(set(ls["event_actions"]) & set(rs["event_actions"]))
     pronoun_only = bool(ls["pronouns"] or rs["pronouns"]) and not shared_entities
 
-    if shared_ids and shared_events:
-        relation, reason = "same_event", "shared_identifier_and_event_type"
+    if shared_ids and shared_events and shared_actions:
+        relation, reason = "same_event", "shared_identifier_event_type_and_action"
     elif shared_ids and (ls["event_types"] or rs["event_types"]):
         relation, reason = "different_event", "shared_identifier_but_event_types_differ"
     elif shared_people and ls["event_types"] and rs["event_types"] and not shared_events:
@@ -97,6 +109,7 @@ def classify_context_relation(earlier_context, later_context):
         "relation": relation, "decision_reason": reason,
         "shared_entity_tokens": shared_entities, "shared_identifiers": shared_ids,
         "shared_person_candidates": shared_people, "shared_event_types": shared_events,
+        "shared_event_actions": shared_actions,
         "earlier_signature": ls, "later_signature": rs,
         "limitations": [
             "lexical_candidate_not_truth_or_causality_proof",

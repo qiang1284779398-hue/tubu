@@ -143,7 +143,7 @@ def _pronoun_role_cue(prefix):
     Earlier clauses may discuss the same event roles; they must not leak into
     the later pronoun decision. A bare mention of a role noun is insufficient.
     """
-    clause = re.split(r"[。！？；\\n]", str(prefix or ""))[-1]
+    clause = re.split(r"[。！？；\n]", str(prefix or ""))[-1]
     clause = clause[-48:]
     cues = (
         (r"(?:作为|以).{0,12}(?:接收者|收件人|受领方)", "recipient"),

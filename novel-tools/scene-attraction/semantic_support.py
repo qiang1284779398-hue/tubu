@@ -246,6 +246,10 @@ def contextual_relation_support(earlier_context, later_context,
     else:
         status = "SHARED_REFERENT_AND_CLUE_TYPE"
         matched = True
+    # Additional entity/event classification is advisory and never overrides
+    # the existing conservative explicit-referent gate.
+    from contextual_identity import classify_context_relation
+    identity_event = classify_context_relation(earlier_context, later_context)
     return {
         "matched": matched,
         "status": status,
@@ -253,5 +257,6 @@ def contextual_relation_support(earlier_context, later_context,
         "earlier_referents": sorted(earlier_refs),
         "later_referents": sorted(later_refs),
         "base_match": base,
+        "identity_event_relation": identity_event,
         "interpretation": "contextual_link_candidate_not_causal_or_truth_proof",
     }

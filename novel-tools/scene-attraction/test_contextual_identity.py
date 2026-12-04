@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 from contextual_identity import classify_context_relation, event_signature, resolve_local_pronoun_antecedent
-from calibrate_contextual import load_corpus, run_group
+from calibrate_contextual import load_corpus, run_group\nfrom calibrate_pronouns import load_cases, score
 
 
 class ContextualIdentityTests(unittest.TestCase):
@@ -73,6 +73,13 @@ class ContextualIdentityTests(unittest.TestCase):
         r = classify_context_relation("周师傅在门口刷卡进入。", "他随后刷卡进入仓库。")
         self.assertEqual(r["relation"], "same_entity")
         self.assertEqual(r["decision_reason"], "pronoun_has_unique_local_explicit_antecedent")
+
+    def test_pronoun_calibration_corpus_shape_and_metrics(self):
+        cases = load_cases("pronoun_calibration_cases.json")
+        self.assertEqual(len(cases["frozen_cases"]), 20)
+        self.assertEqual(len(cases["challenge_cases"]), 10)
+        report = score(cases["frozen_cases"])
+        self.assertEqual(report["count"], 20)
 
     def test_corpus_shape_and_metrics(self):
         corpus = load_corpus("contextual_calibration_cases.json")

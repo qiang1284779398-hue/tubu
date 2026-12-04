@@ -292,6 +292,9 @@ def _reinterpretation_support_anchors(value, subject=""):
     value = str(value or "")
     subject = str(subject or "")
     anchors = set(re.findall(r"[A-Za-z0-9]{5,}", value.lower()))
+    # A value consisting only of a place label is not treated as a clue anchor.
+    if re.fullmatch(r".{1,8}(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)", value):
+        return sorted(anchors)
     # Chinese candidates are contiguous spans; longer spans are preferred.
     for length in range(min(8, len(value)), 2, -1):
         for start in range(0, len(value) - length + 1):

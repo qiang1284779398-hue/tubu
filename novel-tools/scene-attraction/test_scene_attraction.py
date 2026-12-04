@@ -393,6 +393,42 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertNotEqual(set(state_delta_classes(risk_up)), set(state_delta_classes(risk_down)))
         self.assertTrue(set(state_delta_classes(info)).isdisjoint(state_delta_classes(resource)))
 
+    def test_unasserted_transition_contexts_are_filtered(self):
+        samples = [
+            "董事会撤销林岚的数据库权限的提案尚未通过，现有权限仍然有效。",
+            "安全屋的位置尚未暴露，外部人员仍不知道具体地址。",
+            "甲账本存在重复报销的说法尚未证实，初步核对没有发现差额。",
+            "旧档案并未被篡改，所谓缺页只是装订错误。",
+            "门禁记录并非值班经理刷卡的说法不成立，录像证实本人到场。",
+            "两家商会没有正式结盟，只是在会上讨论了合作可能。",
+            "所谓背叛罗青、把路线交给追捕者的传闻已经被证伪。",
+            "如果不再寻找失踪者，就转而追查幕后者；但目前营救仍是首要任务。",
+            "董事会拟授予林岚临时签字权，方案尚未通过。",
+            "只有警报解除，巡逻队才会确认现场安全；现在入侵者仍在楼内。",
+            "撤销共同经营协议只是对方提出的条件，双方尚未决裂，协议仍有效。",
+            "罗青可能被警方盯上，但目前警方尚未掌握他的住址。",
+        ]
+        for text in samples:
+            with self.subTest(text=text):
+                self.assertEqual(state_delta_classes(text), [])
+
+    def test_asserted_transition_still_matches_after_context_guard(self):
+        samples = [
+            ("调查员查明甲账本存在一笔未登记的秘密转款，金额与审批单不符。",
+             ("information", "financial_record_discrepancy")),
+            ("保密部门确认安全屋的位置已经暴露，门口摄像头拍到踩点者。",
+             ("risk", "concealed_identity_or_location_exposed")),
+            ("系统管理员撤销了罗青的数据库权限，他无法读取客户档案。",
+             ("resource", "access_right_revoked")),
+            ("两家商会正式结盟，共同承担南港航线的运输成本与风险。",
+             ("relationship", "alliance_or_shared_operation_formed")),
+            ("门禁记录并非值班经理本人刷卡，录像证明当时有人冒用身份。",
+             ("information", "false_identity_attribution")),
+        ]
+        for text, expected in samples:
+            with self.subTest(text=text):
+                self.assertIn(expected, state_delta_classes(text))
+
     def test_normalized_repeat_candidate_requires_same_narrow_class(self):
         left = {"scene_id":"A", "characters":400,
                 "excerpt":"调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。"}

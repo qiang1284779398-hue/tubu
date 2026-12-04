@@ -216,7 +216,7 @@
       "case_id": "C01",
       "earlier_text": "周师傅在门口刷卡进入。",
       "later_text": "他随后在大厅刷卡进入。",
-      "gold_relation": "unresolved",
+      "gold_relation": "same_entity",
       "category": "pronoun_only"
     },
     {

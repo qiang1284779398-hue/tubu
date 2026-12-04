@@ -54,6 +54,28 @@ class SemanticCalibrationTests(unittest.TestCase):
         self.assertTrue(report["strict_policy"]["passed"])
         self.assertEqual(report["challenge_observation_only"]["count"], 1)
 
+    def test_concept_bridge_handles_rephrased_identity_and_source(self):
+        from semantic_support import semantic_pair_match
+        self.assertTrue(semantic_pair_match(
+            "有人冒用失踪船员的身份进入港区",
+            "门禁记录显示刷卡者并不是登记的本人",
+        )["matched"])
+        self.assertTrue(semantic_pair_match(
+            "这封信的来源一直不明",
+            "邮件的真实发件服务器是内部中继站",
+        )["matched"])
+
+    def test_concept_bridge_rejects_typography_and_actor_context(self):
+        from semantic_support import semantic_pair_match
+        self.assertFalse(semantic_pair_match(
+            "文件被人篡改，签名遭到替换",
+            "文件格式被修改，字体换成宋体",
+        )["matched"])
+        self.assertFalse(semantic_pair_match(
+            "门禁记录显示刷卡者不是本人",
+            "演员不是本人出演，替身完成动作戏",
+        )["matched"])
+
 
 if __name__ == "__main__":
     unittest.main()

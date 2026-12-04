@@ -26,6 +26,24 @@ class StateChangeCounterevidenceTests(unittest.TestCase):
         self.assertFalse(candidate["auto_scene_status_change"])
         self.assertNotIn("STATE_CHANGE_INVALIDATED", scene["flags"])
 
+    def test_later_restoration_is_reported_without_erasing_counterevidence(self):
+        paragraphs = [
+            "罗青拿到合同编号A-7789，合同已经生效。",
+            "合同编号A-7789被撤销，款项未到账。",
+            "合同编号A-7789重新生效，款项已到账。",
+        ]
+        state_changes = {"resource": [{"paragraph": 1, "trigger": "拿到",
+                                      "quote": paragraphs[0]}]}
+        result = audit_state_change_counterevidence(paragraphs, state_changes)
+        self.assertEqual(result["candidate_count"], 1)
+        candidate = result["candidates"][0]
+        self.assertEqual(candidate["status"], "COUNTEREVIDENCE_CANDIDATE")
+        self.assertEqual(candidate["later_reversal_candidate"]["status"], "LATER_REVERSAL_CANDIDATE")
+        self.assertEqual(candidate["later_reversal_candidate"]["paragraph"], 3)
+        self.assertTrue(candidate["original_change_retained"])
+        self.assertFalse(candidate["auto_invalidate"])
+        self.assertEqual(result["later_reversal_candidate_count"], 1)
+
     def test_unrelated_later_event_is_not_counterevidence(self):
         paragraphs = [
             "罗青拿到合同编号A-7789，合同已经生效。",

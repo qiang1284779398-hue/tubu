@@ -7,6 +7,7 @@ from information_atoms import information_atom_delta_candidates, information_ato
 from contextual_identity import audit_cross_paragraph_identity_stability
 from identity_conflicts import audit_identity_attribute_conflicts
 from state_change_counterevidence import audit_state_change_counterevidence, audit_state_change_effectiveness
+from state_object_binding import binding_compatibility
 from collections import Counter
 from pathlib import Path
 
@@ -280,11 +281,15 @@ def state_change_followthrough(paras, state_changes):
                 paragraph = paras[paragraph_index]
                 if not (ACTION_RE.search(paragraph) or RESULT_RE.search(paragraph)):
                     continue
+                binding = binding_compatibility(hit["quote"], paragraph)
+                if not binding["compatible"]:
+                    continue
                 overlap = sorted(before & change_anchor_terms(paragraph))
                 if len(overlap) >= 2 or any(len(term) >= 4 for term in overlap):
                     candidates.append({
                         "paragraph": paragraph_index + 1,
                         "shared_anchors": overlap[:8],
+                        "object_binding": binding,
                         "quote": paragraph[:220]
                     })
                     break

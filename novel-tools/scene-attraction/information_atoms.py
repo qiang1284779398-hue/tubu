@@ -181,8 +181,13 @@ def information_atom_coverage(chapter_scenes, min_chars=260,
                 else:
                     status = "PARTIAL"
                 new_units = sorted(_anchors(atom["value_span"]) - _anchors(best_atom["value_span"]))
+            value_type, value_type_basis = information_value_type(
+                atom, [prior_atom for _, prior_atom in history]
+            )
             results.append({
                 "scene_id": scene["scene_id"],
+                "information_value_type": value_type,
+                "value_type_basis": value_type_basis,
                 "subject": atom["subject_span"],
                 "relation": atom["relation"],
                 "value": atom["value_span"],
@@ -197,3 +202,31 @@ def information_atom_coverage(chapter_scenes, min_chars=260,
             })
         history.extend((scene["scene_id"], atom) for atom in current_atoms)
     return results
+
+
+SCOPE_EXPANSION_CUES = (
+    "全区", "全市", "全省", "全国", "全公司", "全集团", "整个集团",
+    "整个部门", "跨区域", "跨省", "多个城市", "所有分部", "整个行业",
+    "全行业", "全国范围", "全球范围", "整个组织"
+)
+
+
+def information_value_type(atom, prior_atoms):
+    """Classify an explicit information atom; this is a lexical candidate, not a value score."""
+    text = atom.get("quote", "") + " " + atom.get("value_span", "")
+    if any(cue in text for cue in SCOPE_EXPANSION_CUES):
+        return "scope_expansion_candidate", "explicit_scope_expansion_cue"
+    relation = atom.get("relation")
+    if relation == "cause":
+        return "new_cause_candidate", "explicit_cause_relation"
+    if relation in ("actor", "identity"):
+        return "new_identity_candidate", "explicit_actor_or_identity_relation"
+    if relation in ("source", "instrument", "location", "identifier"):
+        return "new_attribute_candidate", "explicit_attribute_relation"
+    subject_seen = any(
+        _shared_spans(atom.get("subject_span", ""), prior.get("subject_span", ""))
+        for prior in prior_atoms
+    )
+    if not subject_seen:
+        return "new_object_candidate", "no_lexical_subject_match_in_prior_atoms"
+    return "new_relation_candidate", "explicit_relation_on_lexically_seen_subject"

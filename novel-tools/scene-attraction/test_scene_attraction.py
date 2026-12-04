@@ -565,7 +565,7 @@ class SceneAttractionTests(unittest.TestCase):
     def test_followthrough_rejects_same_character_different_object_identifier(self):
         text = (
             "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
-            "罗青把账本编号B-9912交给警方，警方登记入库。"
+            "罗青拿起账本编号B-9912，递给警方，警方完成登记入库。"
         )
         scene = audit_text(text)["scenes"][0]
         hits = scene["state_change_followthrough"].get("information", [])
@@ -574,7 +574,7 @@ class SceneAttractionTests(unittest.TestCase):
     def test_followthrough_records_exact_object_binding_when_identifier_matches(self):
         text = (
             "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
-            "罗青把账本编号A-7789交给警方，警方登记入库。"
+            "罗青拿起账本编号A-7789，递给警方，警方完成登记入库。"
         )
         scene = audit_text(text)["scenes"][0]
         hits = scene["state_change_followthrough"].get("information", [])

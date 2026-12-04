@@ -1059,6 +1059,11 @@ def markdown_report(report):
                     score = match.get("similarity")
                     score_text = ("；相似度=" + str(score)) if score is not None else ""
                     lines.append("  - 语义候选证据（" + match["scene_id"] + score_text + "）：" + match["quote"])
+                    relation = match.get("context_relation", {}).get("identity_event_relation", {})
+                    if relation:
+                        lines.append("  - 上下文关系候选：" + relation.get("relation", "unresolved") +
+                                     "；判定依据=" + relation.get("decision_reason", "") +
+                                     "；共享事件动作=" + "、".join(relation.get("shared_event_actions", [])))
             if item.get("directional_cue_spans"):
                 lines.append("  - 附近疑点线索：" + "、".join(item["directional_cue_spans"]))
             for support in item.get("directional_supporting_quotes", [])[:4]:

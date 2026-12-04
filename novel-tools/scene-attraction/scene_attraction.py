@@ -995,6 +995,21 @@ def markdown_report(report):
             if items:
                 lines.append(f"- {kind}证据：" + " / ".join(i["quote"].replace("\n"," ") for i in items))
         lines.append("")
+    identity_audit = report.get("cross_paragraph_identity_audit", {})
+    if identity_audit.get("boundaries"):
+        lines += ["## 跨段人物身份稳定性（保守候选）", "",
+                  f"- 相邻段落边界：{identity_audit.get('boundary_count', 0)}；未决候选：{s.get('cross_paragraph_identity_review_candidates', 0)}",
+                  "- 该项只报告显式称谓/别名证据；跨段代词不自动消解，不自动合并人物。", ""]
+        for item in identity_audit["boundaries"]:
+            lines.append(
+                f"- 段落 {item['paragraph_pair'][0]} → {item['paragraph_pair'][1]}：{item['status']}；"
+                f"前段人物={ '、'.join(item['left_names']) or '无' }；"
+                f"后段人物={ '、'.join(item['right_names']) or '无' }；"
+                f"代词={ '、'.join(item['pronouns']) or '无' }"
+            )
+            if item["explicit_alias_links"]:
+                lines.append("  - 显式别名候选：" + "；".join(" / ".join(pair) for pair in item["explicit_alias_links"]))
+        lines.append("")
     if report.get("nonadjacent_repeat_warnings"):
         lines += ["## 非相邻场景重复候选（仅供复核）", ""]
         for item in report["nonadjacent_repeat_warnings"]:

@@ -97,7 +97,7 @@ def score_group(cases):
     }
 
 
-def run_corpus(corpus, min_precision=0.60, max_false_positives=8):
+def run_corpus(corpus, min_precision=0.65, max_false_positives=6):
     validate_corpus(corpus)
     frozen = score_group(corpus.get("frozen_cases", []))
     challenge = score_group(corpus.get("challenge_cases", []))
@@ -131,8 +131,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", default=str(DEFAULT_CORPUS))
     parser.add_argument("--model-path", help="Optional local Sentence-Transformers model directory; no download")
-    parser.add_argument("--min-precision", type=float, default=0.60)
-    parser.add_argument("--max-fp", type=int, default=8)
+    parser.add_argument("--min-precision", type=float, default=0.65)
+    parser.add_argument("--max-fp", type=int, default=6)
     parser.add_argument("--strict", action="store_true")
     parser.add_argument("--output", help="Optional JSON report path")
     args = parser.parse_args()

@@ -28,7 +28,7 @@ def _paragraph_facts(paragraph):
     for field, pattern in _FIELD_PATTERNS.items():
         for match in pattern.finditer(str(paragraph or "")):
             person = match.group("person")
-            value = match.group(1).strip("，。；：:、")
+            value = match.group("value").strip("，。；：:、")
             if value:
                 facts.setdefault(person, {}).setdefault(field, []).append({
                     "value": value, "quote": match.group(0)

@@ -1,5 +1,5 @@
 {
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "Synthetic regression cases for explicit event-role constraints; not a real-novel accuracy estimate.",
   "frozen_cases": [
     {
@@ -75,6 +75,18 @@
       "earlier_text": "空荡荡的走廊里只有一盏灯。",
       "later_text": "他签字离开。",
       "gold": "unresolved_no_role_evidence"
+    },
+    {
+      "case_id": "ERC05",
+      "earlier_text": "周师傅作为交付者把卡交给王主任。",
+      "later_text": "他随后签字。",
+      "gold": "unresolved_role_conflict"
+    },
+    {
+      "case_id": "ERC06",
+      "earlier_text": "周师傅把卡交给王主任。",
+      "later_text": "接收者已经到场，他随后签字。",
+      "gold": "unresolved_role_conflict"
     }
   ]
 }

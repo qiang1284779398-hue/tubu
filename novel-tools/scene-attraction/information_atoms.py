@@ -481,3 +481,90 @@ def information_reinterpretation_support(chapter_scenes, candidates):
         })
         enriched.append(item)
     return enriched
+
+
+def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
+                                                      max_gap=8, min_chars=260):
+    """Find cross-wording earlier clue candidates from local semantic/concept matches.
+
+    Later evidence must contain an explicit reinterpretation cue. Earlier evidence
+    is searched only in preceding scenes of this chapter. Results are REVIEW only.
+    """
+    from semantic_support import semantic_pair_match, split_evidence_sentences
+
+    found = []
+    for right_index, reveal in enumerate(chapter_scenes):
+        reveal_body = reveal.get("_body_for_compare", reveal.get("excerpt", ""))
+        if reveal.get("characters", len(reveal_body)) < min_chars:
+            continue
+        entries = [
+            entry for entry in reveal.get("state_delta_fingerprint", {}).get("entries", [])
+            if entry.get("dimension") == "information"
+        ]
+        for entry in entries:
+            later_quote = str(entry.get("quote", "")).strip()
+            cue = REINTERPRETATION_CUES.search(later_quote)
+            if not cue:
+                continue
+            matches = []
+            start = max(0, right_index - max_gap)
+            end = right_index - min_gap
+            for left_index in range(start, end + 1):
+                earlier = chapter_scenes[left_index]
+                earlier_body = earlier.get("_body_for_compare", earlier.get("excerpt", ""))
+                for sentence in split_evidence_sentences(earlier_body):
+                    evidence = semantic_pair_match(sentence, later_quote)
+                    if not evidence.get("matched"):
+                        continue
+                    matches.append({
+                        "scene_id": earlier.get("scene_id", ""),
+                        "quote": sentence,
+                        "similarity": evidence.get("similarity"),
+                        "backend": evidence.get("backend"),
+                        "shared_concepts": evidence.get("shared_concepts", []),
+                        "match_basis": evidence.get("match_basis"),
+                        "threshold": evidence.get("threshold"),
+                    })
+            if not matches:
+                continue
+            matches.sort(
+                key=lambda item: (
+                    bool(item.get("shared_concepts")),
+                    item.get("similarity") if item.get("similarity") is not None else -1,
+                    len(item.get("quote", "")),
+                ),
+                reverse=True,
+            )
+            best = matches[0]
+            if any(
+                item["left"] == best["scene_id"] and item["right"] == reveal["scene_id"]
+                and item["evidence"]["later_scene_quote"] == later_quote
+                for item in found
+            ):
+                continue
+            best_index = next(
+                (i for i, scene in enumerate(chapter_scenes)
+                 if scene.get("scene_id") == best["scene_id"]), right_index
+            )
+            found.append({
+                "left": best["scene_id"],
+                "right": reveal["scene_id"],
+                "intervening_scenes": right_index - best_index - 1,
+                "relation": "cross_expression_semantic_candidate",
+                "subject_overlap": [],
+                "status": "REVIEW",
+                "flag": "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION",
+                "interpretation": "cross_expression_similarity_candidate_not_fact_or_causal_proof",
+                "reframing_cue": cue.group(0),
+                "earlier_value": best["quote"],
+                "later_value": later_quote,
+                "semantic_support_status": "SEMANTIC_CANDIDATE_FOUND",
+                "semantic_support_matches": matches[:5],
+                "semantic_support_backend": best["backend"],
+                "semantic_support_basis": best["match_basis"],
+                "evidence": {
+                    "earlier_scene_quote": best["quote"],
+                    "later_scene_quote": later_quote,
+                },
+            })
+    return found

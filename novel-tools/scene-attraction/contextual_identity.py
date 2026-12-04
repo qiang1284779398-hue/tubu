@@ -82,6 +82,9 @@ def event_signature(text):
 
 def _normalize_person_name(value):
     value = str(value or "")
+    for prefix in ("又称", "也叫", "别名", "即"):
+        if value.startswith(prefix):
+            value = value[len(prefix):]
     for title in sorted(_PERSON_TITLES, key=len, reverse=True):
         if value.endswith(title) and len(value) > len(title):
             return value[:-len(title)]

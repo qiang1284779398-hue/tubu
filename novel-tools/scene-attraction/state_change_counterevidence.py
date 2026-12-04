@@ -124,3 +124,85 @@ def audit_state_change_counterevidence(paragraphs, state_changes):
             "later_reversal_is_only_a_candidate_and_never_cancels_the_counterevidence_automatically",
         ],
     }
+
+
+def audit_state_change_effectiveness(paragraphs, state_changes, followthrough=None,
+                                     counterevidence=None):
+    """Classify the observable scene-local status of each detected state change.
+
+    This is an evidence ledger, not a semantic truth or literary-value score.
+    A missing follow-through is reported as unverified, never as a failed change.
+    """
+    paragraphs = [str(x) for x in paragraphs]
+    followthrough = followthrough or {}
+    counterevidence = counterevidence or {}
+    counter_rows = counterevidence.get("candidates", [])
+    rows = []
+    for dimension, hits in (state_changes or {}).items():
+        support_rows = followthrough.get(dimension, [])
+        for hit in hits:
+            origin = int(hit.get("paragraph", 0))
+            if origin < 1 or origin > len(paragraphs):
+                continue
+            related_counters = [
+                row for row in counter_rows
+                if row.get("dimension") == dimension
+                and row.get("original_paragraph") == origin
+            ]
+            later_counters = [row for row in related_counters
+                              if row.get("counterevidence_paragraph", 0) > origin]
+            latest_counter = max(later_counters,
+                                 key=lambda row: row.get("counterevidence_paragraph", 0),
+                                 default=None)
+            restoration = (latest_counter or {}).get("later_reversal_candidate")
+            support = next((row for row in support_rows
+                            if row.get("change_paragraph") == origin
+                            and row.get("corroborated")), None)
+
+            if latest_counter and restoration:
+                status = "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE"
+                terminal = "RESTORATION_CANDIDATE"
+                terminal_paragraph = restoration.get("paragraph")
+            elif latest_counter:
+                status = "REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE"
+                terminal = "COUNTEREVIDENCE_CANDIDATE"
+                terminal_paragraph = latest_counter.get("counterevidence_paragraph")
+            elif support:
+                status = "CHANGE_WITH_LATER_SCENE_LOCAL_SUPPORT"
+                terminal = "NO_COUNTEREVIDENCE_DETECTED"
+                terminal_paragraph = support.get("followthrough_evidence", [{}])[0].get("paragraph")
+            else:
+                status = "CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED"
+                terminal = "UNVERIFIED"
+                terminal_paragraph = origin
+
+            rows.append({
+                "dimension": dimension,
+                "change_paragraph": origin,
+                "trigger": hit.get("trigger", ""),
+                "change_quote": hit.get("quote", paragraphs[origin - 1])[:220],
+                "status": status,
+                "terminal_evidence_status": terminal,
+                "terminal_evidence_paragraph": terminal_paragraph,
+                "later_support_found": bool(support),
+                "counterevidence_candidate_count": len(later_counters),
+                "restoration_candidate": restoration,
+                "scope": "same_scene_only",
+                "auto_invalidate": False,
+                "auto_scene_status_change": False,
+            })
+    return {
+        "scope": "single_scene_only",
+        "candidate_count": len(rows),
+        "status_counts": {key: sum(row["status"] == key for row in rows)
+                          for key in sorted({row["status"] for row in rows})},
+        "changes": rows,
+        "policy": "ordered_evidence_ledger_no_semantic_truth_or_quality_verdict",
+        "limitations": [
+            "absence_of_later_trace_is_unverified_not_proof_the_change_did_not_happen",
+            "lexical_counterevidence_and_restoration_are_candidates_not_semantic_resolution",
+            "scene_end_status_is_limited_to_detected_paragraphs_in_this_scene",
+            "no_cross_scene_persistence_or_causal_inference",
+            "never_changes_scene_status_or_deletes_original_change_evidence",
+        ],
+    }

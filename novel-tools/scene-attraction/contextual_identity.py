@@ -93,7 +93,7 @@ def _person_mentions(text, offset=0):
     text = str(text or "")
     mentions = []
     for title in _PERSON_TITLES:
-        for m in re.finditer(r"([\\u4e00-\\u9fff]{1,3})" + re.escape(title), text):
+        for m in re.finditer(r"([\u4e00-\u9fff]{1,3})" + re.escape(title), text):
             mentions.append({"name": _normalize_person_name(m.group(1)), "start": offset + m.start(1),
                              "end": offset + m.end(1), "surface": m.group(0)})
     for pattern in _ALIAS_PATTERNS:

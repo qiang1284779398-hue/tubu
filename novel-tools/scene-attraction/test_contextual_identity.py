@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 import unittest
 from contextual_identity import classify_context_relation, event_signature, resolve_local_pronoun_antecedent
-from calibrate_contextual import load_corpus, run_group\nfrom calibrate_pronouns import load_cases, score
+from calibrate_contextual import load_corpus, run_group
+from calibrate_pronouns import load_cases, score
 
 
 class ContextualIdentityTests(unittest.TestCase):

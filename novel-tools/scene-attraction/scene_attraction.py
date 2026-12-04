@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.16.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.17.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
-from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support
+from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from collections import Counter
 from pathlib import Path
 
@@ -22,7 +22,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.16.0"
+VERSION = "1.17.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -860,6 +860,18 @@ def audit_text(text):
     information_reinterpretation_warnings = []
     for chapter_scenes in by_chapter.values():
         candidates = information_reinterpretation_candidates(chapter_scenes)
+        semantic_candidates = information_semantic_reinterpretation_candidates(chapter_scenes)
+        known = {
+            (item.get("left"), item.get("right"),
+             item.get("evidence", {}).get("later_scene_quote", ""))
+            for item in candidates
+        }
+        for item in semantic_candidates:
+            key = (item.get("left"), item.get("right"),
+                   item.get("evidence", {}).get("later_scene_quote", ""))
+            if key not in known:
+                candidates.append(item)
+                known.add(key)
         information_reinterpretation_warnings.extend(
             information_reinterpretation_support(chapter_scenes, candidates)
         )
@@ -923,7 +935,8 @@ def audit_text(text):
                    "information_reinterpretation_insufficient_evidence":sum(x.get("retroactive_support_status") == "INSUFFICIENT_EVIDENCE" for x in information_reinterpretation_warnings),
                    "information_reinterpretation_directional_cue_found":sum(x.get("directional_support_status") == "DIRECTIONAL_CUE_FOUND" for x in information_reinterpretation_warnings),
                    "information_reinterpretation_anchor_only_no_direction":sum(x.get("directional_support_status") == "ANCHOR_ONLY_NO_DIRECTION" for x in information_reinterpretation_warnings),
-                   "information_reinterpretation_no_anchor_or_direction":sum(x.get("directional_support_status") == "NO_ANCHOR_OR_DIRECTION" for x in information_reinterpretation_warnings)},
+                   "information_reinterpretation_no_anchor_or_direction":sum(x.get("directional_support_status") == "NO_ANCHOR_OR_DIRECTION" for x in information_reinterpretation_warnings),
+                   "information_semantic_reinterpretation_candidates":sum(x.get("flag") == "POSSIBLE_SEMANTIC_INFORMATION_REINTERPRETATION" for x in information_reinterpretation_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -1036,6 +1049,14 @@ def markdown_report(report):
             lines.append("  - 前文锚点核验：" + item.get("retroactive_support_status", "INSUFFICIENT_EVIDENCE"))
             lines.append("  - 线索方向性核验：" + item.get("directional_support_status", "INSUFFICIENT_EVIDENCE"))
             lines.append("  - 锚点提取方式：" + item.get("support_anchor_extractor", "phrase_anchors_stdlib"))
+            if item.get("semantic_support_status"):
+                lines.append("  - 跨表达语义关联：" + item["semantic_support_status"] +
+                             "；后端=" + item.get("semantic_support_backend", "concept_bridge_only") +
+                             "；依据=" + item.get("semantic_support_basis", ""))
+                for match in item.get("semantic_support_matches", [])[:3]:
+                    score = match.get("similarity")
+                    score_text = ("；相似度=" + str(score)) if score is not None else ""
+                    lines.append("  - 语义候选证据（" + match["scene_id"] + score_text + "）：" + match["quote"])
             if item.get("directional_cue_spans"):
                 lines.append("  - 附近疑点线索：" + "、".join(item["directional_cue_spans"]))
             for support in item.get("directional_supporting_quotes", [])[:4]:
@@ -1077,7 +1098,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.13.0 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.17.0 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

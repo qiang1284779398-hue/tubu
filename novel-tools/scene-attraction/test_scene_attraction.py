@@ -84,7 +84,7 @@ class SceneAttractionTests(unittest.TestCase):
         info = backend_info()
         self.assertIn(info["tokenizer"], {"jieba", "regex_fallback"})
         self.assertIn(info["fuzzy_matcher"], {"rapidfuzz", "difflib_fallback"})
-        report = audit_text("第一章\\n\\n罗青推开门，调查账本。")
+        report = audit_text("第一章\n\n罗青推开门，调查账本。")
         self.assertIn("analysis_backend", report)
 
     def test_chinese_tokenizer_returns_useful_terms(self):
@@ -164,9 +164,9 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_nonadjacent_detection_does_not_cross_chapters(self):
         text = (
-            "第一章 开始\\n\\n罗青调查账本，发现交易记录。\\n\\n***\\n\\n"
-            "他走到街边，接到一通电话。\\n\\n"
-            "第二章 继续\\n\\n罗青调查账本，发现交易记录。"
+            "第一章 开始\n\n罗青调查账本，发现交易记录。\n\n***\n\n"
+            "他走到街边，接到一通电话。\n\n"
+            "第二章 继续\n\n罗青调查账本，发现交易记录。"
         )
         report = audit_text(text)
         self.assertEqual(report["summary"]["nonadjacent_repeat_warnings"], 0)
@@ -205,7 +205,7 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_fear_or_intention_is_not_completed_state_change(self):
         text = (
-            "第一章\\n\\n" +
+            "第一章\n\n" +
             ("他担心身份暴露，也想获得资源，还在考虑是否信任同伴。") * 12
         )
         scene = audit_text(text)["scenes"][0]
@@ -213,8 +213,8 @@ class SceneAttractionTests(unittest.TestCase):
     
     def test_base_state_changes_filter_long_distance_hypothetical_and_rumour(self):
         text = (
-            "第一章\\n\\n"
-            "如果调查组查明账本被调包，就会启动复核程序。\\n\\n"
+            "第一章\n\n"
+            "如果调查组查明账本被调包，就会启动复核程序。\n\n"
             "传闻同伴背叛了罗青，把撤离路线交给追捕者。"
         )
         scene = audit_text(text)["scenes"][0]
@@ -222,7 +222,7 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_base_state_change_keeps_asserted_fact_after_adversative(self):
         text = (
-            "第一章\\n\\n"
+            "第一章\n\n"
             "董事会拟让林岚交出钥匙，但罗青已经拿到关键钥匙。"
         )
         scene = audit_text(text)["scenes"][0]
@@ -400,8 +400,8 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_state_delta_repeat_does_not_cross_chapters(self):
         text = (
-            "第一章\\n\\n警方查明账本被调包，核实账本编号和交易记录。\\n\\n"
-            "第二章\\n\\n调查人员发现货单遭到替换，确认货单编号和仓库记录。"
+            "第一章\n\n警方查明账本被调包，核实账本编号和交易记录。\n\n"
+            "第二章\n\n调查人员发现货单遭到替换，确认货单编号和仓库记录。"
         )
         report = audit_text(text)
         self.assertEqual(report["summary"]["state_delta_repeat_warnings"], 0)
@@ -564,7 +564,7 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_followthrough_rejects_same_character_different_object_identifier(self):
         text = (
-            "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
+            "第一章\n\n罗青查明账本编号A-7789属于失踪买家。\n\n"
             "罗青拿起账本编号B-9912，递给警方，警方完成登记入库。"
         )
         scene = audit_text(text)["scenes"][0]
@@ -573,7 +573,7 @@ class SceneAttractionTests(unittest.TestCase):
 
     def test_followthrough_records_exact_object_binding_when_identifier_matches(self):
         text = (
-            "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
+            "第一章\n\n罗青查明账本编号A-7789属于失踪买家。\n\n"
             "罗青拿起账本编号A-7789，递给警方，警方完成登记入库。"
         )
         scene = audit_text(text)["scenes"][0]

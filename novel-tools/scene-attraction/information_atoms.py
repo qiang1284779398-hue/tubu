@@ -276,3 +276,111 @@ def information_reinterpretation_candidates(chapter_scenes, min_gap=1, max_gap=8
                 })
         prior_atoms.extend((index, scene["scene_id"], atom) for atom in current_atoms)
     return found
+
+
+_REINTERPRETATION_SUPPORT_STOP = {
+    "其实", "原来", "实际上", "真正", "并非", "不是", "而是", "此前", "一直",
+    "档案", "记录", "资料", "信息", "事情", "问题", "原因", "结果", "调查",
+    "警方", "调查员", "调查组", "审计组", "记者", "人员", "本人", "对方",
+    "这里", "那里", "现场", "地点", "地方", "房间", "大厅", "仓库", "办公室",
+    "街道", "道路", "门口", "楼上", "楼下", "公司", "集团", "部门",
+}
+
+
+def _reinterpretation_support_anchors(value, subject=""):
+    """Extract distinctive lexical anchors from a revealed value, not its subject."""
+    value = str(value or "")
+    subject = str(subject or "")
+    anchors = set(re.findall(r"[A-Za-z0-9]{5,}", value.lower()))
+    # Chinese candidates are contiguous spans; longer spans are preferred.
+    for length in range(min(8, len(value)), 2, -1):
+        for start in range(0, len(value) - length + 1):
+            part = value[start:start + length]
+            if not re.fullmatch(r"[\u4e00-\u9fff]+", part):
+                continue
+            if part in _REINTERPRETATION_SUPPORT_STOP or part in subject:
+                continue
+            if re.search(r"(?:先生|女士|小姐|主任|经理|警官|队长|医生|律师|某)$", part):
+                continue
+            if re.search(r"(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)$", part):
+                continue
+            anchors.add(part)
+    return sorted(anchors, key=lambda x: (-len(x), x))
+
+
+def information_reinterpretation_support(chapter_scenes, candidates):
+    """Attach conservative earlier-text support evidence to reinterpretation candidates.
+
+    This is a lexical traceability check only. Missing anchors are not treated as
+    proof of an invalid twist; it may be a delayed reveal or a non-lexical clue.
+    """
+    scene_positions = {scene.get("scene_id"): i for i, scene in enumerate(chapter_scenes)}
+    enriched = []
+    for original in candidates:
+        item = dict(original)
+        right_pos = scene_positions.get(item.get("right"))
+        if right_pos is None:
+            item.update({
+                "retroactive_support_status": "INSUFFICIENT_EVIDENCE",
+                "supporting_scene_ids": [],
+                "supporting_anchor_spans": [],
+                "supporting_quotes": [],
+                "support_check_basis": "reveal_scene_not_found_in_chapter_input",
+            })
+            enriched.append(item)
+            continue
+        anchors = _reinterpretation_support_anchors(
+            item.get("later_value", ""), item.get("subject_overlap", [""])[0]
+            if item.get("subject_overlap") else ""
+        )
+        hits = []
+        # Search only scenes before the reveal scene, never later scenes or other chapters.
+        for scene in chapter_scenes[:right_pos]:
+            body = scene.get("_body_for_compare", scene.get("excerpt", ""))
+            if not body:
+                continue
+            matched = [anchor for anchor in anchors if anchor in body]
+            for anchor in matched:
+                quote_at = body.find(anchor)
+                quote = body[max(0, quote_at - 42):min(len(body), quote_at + len(anchor) + 42)]
+                hits.append({
+                    "scene_id": scene.get("scene_id", ""),
+                    "anchor": anchor,
+                    "quote": quote,
+                })
+        # Keep only distinct, non-overlapping anchors; a single specific phrase
+        # can qualify on its own, while short generic overlaps cannot.
+        selected = []
+        for hit in sorted(hits, key=lambda x: (-len(x["anchor"]), x["scene_id"])):
+            if any(hit["anchor"] in old["anchor"] or old["anchor"] in hit["anchor"]
+                   for old in selected):
+                continue
+            selected.append(hit)
+        strong = [hit for hit in selected if len(hit["anchor"]) >= 5]
+        if strong or len(selected) >= 2:
+            support_status = "EARLY_ANCHOR_FOUND"
+        elif not anchors:
+            support_status = "INSUFFICIENT_EVIDENCE"
+        else:
+            support_status = "NO_EARLY_ANCHOR_DETECTED"
+        item.update({
+            "retroactive_support_status": support_status,
+            "supporting_scene_ids": list(dict.fromkeys(
+                hit["scene_id"] for hit in selected
+            ))[:8],
+            "supporting_anchor_spans": [hit["anchor"] for hit in selected[:8]],
+            "supporting_quotes": [
+                {"scene_id": hit["scene_id"], "anchor": hit["anchor"], "quote": hit["quote"]}
+                for hit in selected[:8]
+            ],
+            "support_check_basis": (
+                "literal_substring_match_in_same_chapter_before_reveal;"
+                "one_anchor_length_ge_5_or_two_independent_anchors"
+            ),
+            "support_check_limitation": (
+                "no_anchor_detected_is_not_proof_of_invalid_twist;"
+                "lexical_match_does_not_prove_causal_or_semantic_support"
+            ),
+        })
+        enriched.append(item)
+    return enriched

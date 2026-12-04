@@ -515,11 +515,20 @@ class SceneAttractionTests(unittest.TestCase):
         right = next(scene for scene in report["scenes"] if scene["scene_id"] == item["right"])
         self.assertIn("POSSIBLE_NORMALIZED_STATE_DELTA_REPEAT", right["flags"])
 
+
+    def test_audit_exposes_information_value_type_candidates(self):
+        text = "第一章\n\n" + ("调查员查明事故因为制动系统失灵。维修记录来自全市各区档案室。" * 12)
+        report = audit_text(text)
+        self.assertIn("information_value_type_counts", report["summary"])
+        self.assertIn("information_atom_coverage", report)
+        self.assertTrue(all("information_value_type" in row
+                            for row in report["information_atom_coverage"]))
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.11.0")
+        self.assertEqual(report["version"], "1.12.0")
 
 if __name__ == "__main__":
     unittest.main()

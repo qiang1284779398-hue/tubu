@@ -137,7 +137,7 @@ class ContextualIdentityTests(unittest.TestCase):
         self.assertEqual(len(r["boundaries"][0]["explicit_alias_links"]), 1)
 
     def test_cross_paragraph_name_variant_without_alias_stays_unresolved(self):
-        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n老周检查门锁。")
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n老周主任检查门锁。")
         self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_NAME_VARIANT")
 
     def test_cross_paragraph_competing_characters_do_not_resolve_pronoun(self):

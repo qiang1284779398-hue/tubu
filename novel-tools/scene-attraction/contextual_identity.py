@@ -79,6 +79,94 @@ def event_signature(text):
     }
 
 
+
+def _person_mentions(text, offset=0):
+    """Return conservative person-name spans; no statistical NER is assumed."""
+    text = str(text or "")
+    mentions = []
+    for title in _PERSON_TITLES:
+        for m in re.finditer(r"([\\u4e00-\\u9fff]{1,3})" + re.escape(title), text):
+            mentions.append({"name": m.group(1), "start": offset + m.start(1),
+                             "end": offset + m.end(1), "surface": m.group(0)})
+    for pattern in _ALIAS_PATTERNS:
+        for m in pattern.finditer(text):
+            for group_index in (1, 2):
+                start, end = m.span(group_index)
+                mentions.append({"name": m.group(group_index), "start": offset + start,
+                                 "end": offset + end, "surface": m.group(0)})
+    # Keep only distinct spans, preserving the closest mention ordering.
+    unique = {}
+    for item in mentions:
+        unique[(item["name"], item["start"], item["end"])] = item
+    return sorted(unique.values(), key=lambda x: (x["end"], x["start"]))
+
+
+def resolve_local_pronoun_antecedent(earlier_context, later_context,
+                                     window_chars=160, max_distance=120):
+    """Resolve a pronoun only when one explicit person identity is locally available.
+
+    This is deliberately lexical: it does not infer gender, narrative viewpoint,
+    or long-distance coreference. Multiple names remain unresolved.
+    """
+    earlier = str(earlier_context or "")
+    later = str(later_context or "")
+    pronoun_match = re.search("|".join(map(re.escape, sorted(_PRONOUNS, key=len, reverse=True))), later)
+    if not pronoun_match:
+        return {"status": "NO_PRONOUN", "pronoun": None, "candidates": [],
+                "selected": None, "evidence_window": ""}
+    pronoun = pronoun_match.group(0)
+    prefix = later[:pronoun_match.start()]
+    prior = earlier[-window_chars:]
+    combined = prior + prefix
+    prior_offset = max(0, len(earlier) - len(prior))
+    mentions = _person_mentions(prior, prior_offset)
+    mentions.extend(_person_mentions(prefix, len(earlier)))
+    # Explicit alias declarations collapse their two names into one identity.
+    parent = {}
+    def root(value):
+        parent.setdefault(value, value)
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+    def union(a, b):
+        ra, rb = root(a), root(b)
+        if ra != rb:
+            parent[rb] = ra
+    for group in _alias_groups(combined):
+        values = list(group)
+        if len(values) == 2:
+            union(values[0], values[1])
+    identities = {}
+    for mention in mentions:
+        key = root(mention["name"])
+        identities.setdefault(key, []).append(mention)
+    last_mentions = sorted(mentions, key=lambda x: x["end"], reverse=True)
+    nearest = last_mentions[0] if last_mentions else None
+    distance = (len(earlier) + pronoun_match.start() - nearest["end"]) if nearest else None
+    candidates = sorted({
+        "identity": key,
+        "names": sorted({m["name"] for m in values}),
+        "last_mention": max(values, key=lambda x: x["end"])["surface"],
+    } for key, values in identities.items(), key=lambda x: x["identity"])
+    # A distant antecedent is not silently accepted.
+    if distance is not None and distance > max_distance:
+        status, selected = "UNRESOLVED_TOO_DISTANT", None
+    elif len(candidates) == 1:
+        status, selected = "RESOLVED_UNIQUE_LOCAL_ANTECEDENT", candidates[0]
+    elif len(candidates) > 1:
+        status, selected = "UNRESOLVED_MULTIPLE_ANTECEDENTS", None
+    else:
+        status, selected = "UNRESOLVED_NO_EXPLICIT_ANTECEDENT", None
+    return {
+        "status": status, "pronoun": pronoun, "candidates": candidates,
+        "selected": selected, "nearest_mention": nearest,
+        "distance_chars": distance,
+        "evidence_window": combined[-window_chars:],
+        "policy": "unique_explicit_local_candidate_only",
+    }
+
+
 def classify_context_relation(earlier_context, later_context):
     left, right = str(earlier_context or ""), str(later_context or "")
     ls, rs = event_signature(left), event_signature(right)
@@ -89,6 +177,7 @@ def classify_context_relation(earlier_context, later_context):
     shared_events = sorted(set(ls["event_types"]) & set(rs["event_types"]))
     shared_actions = sorted(set(ls["event_actions"]) & set(rs["event_actions"]))
     pronoun_only = bool(ls["pronouns"] or rs["pronouns"]) and not shared_entities
+    pronoun_resolution = resolve_local_pronoun_antecedent(left, right)
 
     if shared_ids and shared_events and shared_actions:
         relation, reason = "same_event", "shared_identifier_event_type_and_action"
@@ -100,6 +189,8 @@ def classify_context_relation(earlier_context, later_context):
         relation, reason = "same_entity", "shared_explicit_person_and_event_type"
     elif shared_people:
         relation, reason = "same_entity", "shared_explicit_person_name"
+    elif pronoun_resolution["status"] == "RESOLVED_UNIQUE_LOCAL_ANTECEDENT":
+        relation, reason = "same_entity", "pronoun_has_unique_local_explicit_antecedent"
     elif pronoun_only:
         relation, reason = "unresolved", "pronoun_without_unique_explicit_antecedent"
     else:
@@ -110,6 +201,7 @@ def classify_context_relation(earlier_context, later_context):
         "shared_entity_tokens": shared_entities, "shared_identifiers": shared_ids,
         "shared_person_candidates": shared_people, "shared_event_types": shared_events,
         "shared_event_actions": shared_actions,
+        "pronoun_resolution": pronoun_resolution,
         "earlier_signature": ls, "later_signature": rs,
         "limitations": [
             "lexical_candidate_not_truth_or_causality_proof",

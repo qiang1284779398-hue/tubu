@@ -112,6 +112,40 @@ def _person_mentions(text, offset=0):
     return sorted(unique.values(), key=lambda x: (x["end"], x["start"]))
 
 
+
+def _explicit_transfer_roles(text):
+    """Extract only overt transfer roles; never infer an actor from proximity."""
+    text = str(text or "")
+    title = "(?:" + "|".join(map(re.escape, _PERSON_TITLES)) + ")"
+    name = r"[\u4e00-\u9fff]{1,3}" + title
+    patterns = (
+        re.compile(r"(?P<actor>" + name + r")把.{0,16}?(?:交给|递给|转交给|移交给)(?P<recipient>" + name + r")"),
+        re.compile(r"(?P<actor>" + name + r")(?:将|把).{0,16}?(?:交给|递给|转交给|移交给)(?P<recipient>" + name + r")"),
+    )
+    roles = []
+    for pattern in patterns:
+        for match in pattern.finditer(text):
+            actor = _normalize_person_name(match.group("actor"))
+            recipient = _normalize_person_name(match.group("recipient"))
+            if actor and recipient and actor != recipient:
+                roles.append({
+                    "event": match.group(0), "actor": actor,
+                    "recipient": recipient, "start": match.start(),
+                    "end": match.end(),
+                })
+    unique = {(r["actor"], r["recipient"], r["start"]): r for r in roles}
+    return list(unique.values())
+
+
+def _pronoun_role_cue(prefix):
+    """A role cue must be explicit in the pronoun's own clause."""
+    cues = (
+        (("接收者", "收件人", "受领方"), "recipient"),
+        (("交付者", "递交者", "发送方", "转交者"), "actor"),
+    )
+    found = {role for words, role in cues if any(word in prefix for word in words)}
+    return next(iter(found)) if len(found) == 1 else None
+
 def resolve_local_pronoun_antecedent(earlier_context, later_context,
                                      window_chars=160, max_distance=120):
     """Resolve a pronoun only when one explicit person identity is locally available.
@@ -152,6 +186,8 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
     for mention in mentions:
         key = root(mention["name"])
         identities.setdefault(key, []).append(mention)
+    role_evidence = _explicit_transfer_roles(combined)
+    role_cue = _pronoun_role_cue(prefix)
     last_mentions = sorted(mentions, key=lambda x: x["end"], reverse=True)
     all_prior_mentions = _person_mentions(earlier)
     nearest = last_mentions[0] if last_mentions else (all_prior_mentions[-1] if all_prior_mentions else None)
@@ -162,9 +198,24 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
         "last_mention": max(values, key=lambda x: x["end"])["surface"],
     } for key, values in identities.items()]
     candidates.sort(key=lambda x: x["identity"])
-    # A distant antecedent is not silently accepted.
+    # Role labels are usable only when the later clause explicitly names the
+    # corresponding role. A transfer event alone cannot identify a pronoun.
+    role_selected = None
+    if role_evidence and role_cue:
+        matching = {r[role_cue] for r in role_evidence}
+        if len(matching) == 1:
+            wanted = next(iter(matching))
+            role_selected = next((c for c in candidates
+                                  if wanted in c["names"] or wanted == c["identity"]), None)
     if distance is not None and distance > max_distance:
         status, selected = "UNRESOLVED_TOO_DISTANT", None
+    elif role_selected is not None:
+        status, selected = "RESOLVED_BY_EXPLICIT_EVENT_ROLE", role_selected
+    elif role_evidence and len({r["actor"] for r in role_evidence} |
+                               {r["recipient"] for r in role_evidence}) > 1:
+        status, selected = "UNRESOLVED_ROLE_CONFLICT", None
+    elif len(candidates) == 1 and role_evidence:
+        status, selected = "UNRESOLVED_NO_ROLE_EVIDENCE", None
     elif len(candidates) == 1:
         status, selected = "RESOLVED_UNIQUE_LOCAL_ANTECEDENT", candidates[0]
     elif len(candidates) > 1:
@@ -176,7 +227,9 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
         "selected": selected, "nearest_mention": nearest,
         "distance_chars": distance,
         "evidence_window": combined[-window_chars:],
-        "policy": "unique_explicit_local_candidate_only",
+        "event_roles": role_evidence,
+        "pronoun_role_cue": role_cue,
+        "policy": "explicit_role_cue_required_when_transfer_roles_compete",
     }
 
 
@@ -220,6 +273,7 @@ def classify_context_relation(earlier_context, later_context):
             "lexical_candidate_not_truth_or_causality_proof",
             "shared_place_or_topic_never_establishes_identity",
             "ambiguous_pronouns_remain_unresolved",
+            "event_roles_do_not_resolve_pronouns_without_explicit_role_cue",
         ],
     }
 

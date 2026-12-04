@@ -82,6 +82,8 @@ def classify_context_relation(earlier_context, later_context):
         relation, reason = "same_event", "shared_identifier_and_event_type"
     elif shared_ids and (ls["event_types"] or rs["event_types"]):
         relation, reason = "different_event", "shared_identifier_but_event_types_differ"
+    elif shared_people and ls["event_types"] and rs["event_types"] and not shared_events:
+        relation, reason = "different_event", "shared_person_but_event_types_differ"
     elif shared_people and shared_events:
         relation, reason = "same_entity", "shared_explicit_person_and_event_type"
     elif shared_people:

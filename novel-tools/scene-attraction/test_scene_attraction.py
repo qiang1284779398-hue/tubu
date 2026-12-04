@@ -561,5 +561,28 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertGreaterEqual(report["summary"]["state_change_effectiveness_rows"], 1)
         self.assertNotIn("STATE_CHANGE_INVALIDATED", scene["flags"])
 
+
+    def test_followthrough_rejects_same_character_different_object_identifier(self):
+        text = (
+            "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
+            "罗青把账本编号B-9912交给警方，警方登记入库。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        hits = scene["state_change_followthrough"].get("information", [])
+        self.assertFalse(any(hit["corroborated"] for hit in hits))
+
+    def test_followthrough_records_exact_object_binding_when_identifier_matches(self):
+        text = (
+            "第一章\\n\\n罗青查明账本编号A-7789属于失踪买家。\\n\\n"
+            "罗青把账本编号A-7789交给警方，警方登记入库。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        hits = scene["state_change_followthrough"].get("information", [])
+        linked = next(hit for hit in hits if hit["corroborated"])
+        binding = linked["followthrough_evidence"][0]["object_binding"]
+        self.assertTrue(binding["compatible"])
+        self.assertEqual(binding["shared_binding_keys"]["identifier"], ["a-7789"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -272,7 +272,7 @@
       "case_id": "C09",
       "earlier_text": "编号 X-4 的门禁记录被篡改。",
       "later_text": "X-4 记录的登录信息被伪造。",
-      "gold_relation": "same_event",
+      "gold_relation": "different_event",
       "category": "id_event"
     },
     {

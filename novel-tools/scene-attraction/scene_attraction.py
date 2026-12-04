@@ -6,7 +6,7 @@ import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from contextual_identity import audit_cross_paragraph_identity_stability
 from identity_conflicts import audit_identity_attribute_conflicts
-from state_change_counterevidence import audit_state_change_counterevidence
+from state_change_counterevidence import audit_state_change_counterevidence, audit_state_change_effectiveness
 from collections import Counter
 from pathlib import Path
 
@@ -665,6 +665,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     progression = scene_progression_evidence(paras)
     change_followthrough = state_change_followthrough(paras, state_changes)
     counterevidence = audit_state_change_counterevidence(paras, state_changes)
+    effectiveness = audit_state_change_effectiveness(paras, state_changes, change_followthrough, counterevidence)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -690,7 +691,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
+        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "state_change_effectiveness":effectiveness, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -948,7 +949,11 @@ def audit_text(text):
                    "cross_paragraph_identity_review_candidates":sum(v for k,v in cross_paragraph_status_counts.items() if k.startswith("UNRESOLVED_")),
 "identity_attribute_conflict_candidates":identity_attribute_conflicts["conflict_count"],
                     "state_change_counterevidence_candidates":sum(x["state_change_counterevidence"]["candidate_count"] for x in all_scenes),
-                    "state_change_later_reversal_candidates":sum(x["state_change_counterevidence"]["later_reversal_candidate_count"] for x in all_scenes)},
+                    "state_change_later_reversal_candidates":sum(x["state_change_counterevidence"]["later_reversal_candidate_count"] for x in all_scenes),
+                   "state_change_effectiveness_rows":sum(x["state_change_effectiveness"]["candidate_count"] for x in all_scenes),
+                   "state_change_effectiveness_unverified":sum(row["status"] == "CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
+                   "state_change_effectiveness_reversed":sum(row["status"] == "REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
+                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"])},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,

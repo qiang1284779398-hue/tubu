@@ -490,7 +490,7 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
     Later evidence must contain an explicit reinterpretation cue. Earlier evidence
     is searched only in preceding scenes of this chapter. Results are REVIEW only.
     """
-    from semantic_support import semantic_pair_match, split_evidence_sentences
+    from semantic_support import semantic_pair_match_many, split_evidence_sentences
 
     found = []
     for right_index, reveal in enumerate(chapter_scenes):
@@ -509,22 +509,27 @@ def information_semantic_reinterpretation_candidates(chapter_scenes, min_gap=1,
             matches = []
             start = max(0, right_index - max_gap)
             end = right_index - min_gap
+            earlier_evidence = []
             for left_index in range(start, end + 1):
                 earlier = chapter_scenes[left_index]
                 earlier_body = earlier.get("_body_for_compare", earlier.get("excerpt", ""))
                 for sentence in split_evidence_sentences(earlier_body):
-                    evidence = semantic_pair_match(sentence, later_quote)
-                    if not evidence.get("matched"):
-                        continue
-                    matches.append({
-                        "scene_id": earlier.get("scene_id", ""),
-                        "quote": sentence,
-                        "similarity": evidence.get("similarity"),
-                        "backend": evidence.get("backend"),
-                        "shared_concepts": evidence.get("shared_concepts", []),
-                        "match_basis": evidence.get("match_basis"),
-                        "threshold": evidence.get("threshold"),
-                    })
+                    earlier_evidence.append((earlier, sentence))
+            evidence_rows = semantic_pair_match_many(
+                [sentence for _, sentence in earlier_evidence], later_quote
+            )
+            for (earlier, sentence), evidence in zip(earlier_evidence, evidence_rows):
+                if not evidence.get("matched"):
+                    continue
+                matches.append({
+                    "scene_id": earlier.get("scene_id", ""),
+                    "quote": sentence,
+                    "similarity": evidence.get("similarity"),
+                    "backend": evidence.get("backend"),
+                    "shared_concepts": evidence.get("shared_concepts", []),
+                    "match_basis": evidence.get("match_basis"),
+                    "threshold": evidence.get("threshold"),
+                })
             if not matches:
                 continue
             matches.sort(

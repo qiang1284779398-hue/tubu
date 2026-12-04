@@ -40,7 +40,7 @@ def main():
     challenge = run_group(data["challenge_cases"])
     passed = frozen["metrics"]["accuracy"] >= 0.90
     report = {
-        "engine": "SAE contextual identity calibration", "version": "1.21.0",
+        "engine": "SAE contextual identity calibration", "version": "1.22.0",
         "frozen": frozen, "challenge_observation_only": challenge,
         "policy": {"strict_gate": "frozen accuracy >= 0.90",
                    "passed": passed,

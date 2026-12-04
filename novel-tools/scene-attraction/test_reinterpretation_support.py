@@ -78,6 +78,28 @@ class ReinterpretationSupportTests(unittest.TestCase):
         self.assertEqual(result["retroactive_support_status"], "NO_EARLY_ANCHOR_DETECTED")
         self.assertNotIn("CH001_SC004", result["supporting_scene_ids"])
 
+    def test_generic_nouns_do_not_count_as_clue_support(self):
+        scenes = [
+            scene("CH001_SC001", "调查员把调查档案记录放在桌面上。"),
+            scene("CH001_SC002", "走廊的灯熄灭了。"),
+            scene("CH001_SC003", "维修记录其实来自调查档案记录。"),
+        ]
+        result = information_reinterpretation_support(
+            scenes, [candidate("调查档案记录", ["维修记录"])]
+        )[0]
+        self.assertNotEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+
+    def test_role_title_is_not_a_distinctive_identity_clue(self):
+        scenes = [
+            scene("CH001_SC001", "罗青主任在门口等候。"),
+            scene("CH001_SC002", "办公室里没有其他人。"),
+            scene("CH001_SC003", "维修记录其实来自罗青主任。"),
+        ]
+        result = information_reinterpretation_support(
+            scenes, [candidate("罗青主任", ["维修记录"])]
+        )[0]
+        self.assertNotEqual(result["retroactive_support_status"], "EARLY_ANCHOR_FOUND")
+
     def test_audit_report_includes_support_status_and_counts(self):
         first = (
             "调查员查明维修记录来自旧档案室。"

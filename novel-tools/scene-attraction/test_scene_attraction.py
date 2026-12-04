@@ -462,7 +462,7 @@ class SceneAttractionTests(unittest.TestCase):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.9.0")
+        self.assertEqual(report["version"], "1.9.1")
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,7 +16,7 @@ _FIELDS = {
     "blood_type": r"(?:血型)",
     "personnel_id": r"(?:员工编号|工号|档案编号)",
 }
-_VALUE = r"\s*(?:是|为|记作|登记为|[:：])\s*([^，。；\s]{1,32})"
+_VALUE = r"\s*(?:是|为|记作|登记为|[:：])\s*(?P<value>[^，。；\s]{1,32})"
 _FIELD_PATTERNS = {
     key: re.compile(_NAME + r"(?:的)?" + pattern + _VALUE)
     for key, pattern in _FIELDS.items()

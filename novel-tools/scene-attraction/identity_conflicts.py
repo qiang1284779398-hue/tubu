@@ -10,7 +10,7 @@ _TITLES = ("师傅", "主任", "队长", "警官", "医生", "老师", "经理",
 _TITLE = "(?:" + "|".join(map(re.escape, _TITLES)) + ")"
 _NAME = r"(?P<person>[\u4e00-\u9fff]{1,3}" + _TITLE + r")"
 _FIELDS = {
-    "government_id": r"(?:身份证号|身份证号码|证件号码)",
+    "government_id": r"(?:身份证号码|身份证号|证件号码)",
     "birth_date": r"(?:出生日期|出生年月日|生日)",
     "birthplace": r"(?:籍贯|出生地)",
     "blood_type": r"(?:血型)",

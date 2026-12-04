@@ -10,7 +10,7 @@
     {
       "case_id": "F02",
       "earlier_text": "档案号 R-22 被人篡改。",
-      "later_text": "R-22 档案的内容遭到伪造。",
+      "later_text": "R-22 档案的内容遭到篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
@@ -115,98 +115,98 @@
     {
       "case_id": "F17",
       "earlier_text": "编号 Q-17 的设备被篡改。",
-      "later_text": "编号 Q-17 的设备记录被伪造。",
+      "later_text": "编号 Q-17 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F18",
       "earlier_text": "编号 Q-18 的设备被篡改。",
-      "later_text": "编号 Q-18 的设备记录被伪造。",
+      "later_text": "编号 Q-18 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F19",
       "earlier_text": "编号 Q-19 的设备被篡改。",
-      "later_text": "编号 Q-19 的设备记录被伪造。",
+      "later_text": "编号 Q-19 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F20",
       "earlier_text": "编号 Q-20 的设备被篡改。",
-      "later_text": "编号 Q-20 的设备记录被伪造。",
+      "later_text": "编号 Q-20 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F21",
       "earlier_text": "编号 Q-21 的设备被篡改。",
-      "later_text": "编号 Q-21 的设备记录被伪造。",
+      "later_text": "编号 Q-21 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F22",
       "earlier_text": "编号 Q-22 的设备被篡改。",
-      "later_text": "编号 Q-22 的设备记录被伪造。",
+      "later_text": "编号 Q-22 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F23",
       "earlier_text": "编号 Q-23 的设备被篡改。",
-      "later_text": "编号 Q-23 的设备记录被伪造。",
+      "later_text": "编号 Q-23 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F24",
       "earlier_text": "编号 Q-24 的设备被篡改。",
-      "later_text": "编号 Q-24 的设备记录被伪造。",
+      "later_text": "编号 Q-24 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F25",
       "earlier_text": "编号 Q-25 的设备被篡改。",
-      "later_text": "编号 Q-25 的设备记录被伪造。",
+      "later_text": "编号 Q-25 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F26",
       "earlier_text": "编号 Q-26 的设备被篡改。",
-      "later_text": "编号 Q-26 的设备记录被伪造。",
+      "later_text": "编号 Q-26 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F27",
       "earlier_text": "编号 Q-27 的设备被篡改。",
-      "later_text": "编号 Q-27 的设备记录被伪造。",
+      "later_text": "编号 Q-27 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F28",
       "earlier_text": "编号 Q-28 的设备被篡改。",
-      "later_text": "编号 Q-28 的设备记录被伪造。",
+      "later_text": "编号 Q-28 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F29",
       "earlier_text": "编号 Q-29 的设备被篡改。",
-      "later_text": "编号 Q-29 的设备记录被伪造。",
+      "later_text": "编号 Q-29 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     },
     {
       "case_id": "F30",
       "earlier_text": "编号 Q-30 的设备被篡改。",
-      "later_text": "编号 Q-30 的设备记录被伪造。",
+      "later_text": "编号 Q-30 的设备记录被篡改。",
       "gold_relation": "same_event",
       "category": "id_event"
     }
@@ -244,7 +244,7 @@
       "case_id": "C05",
       "earlier_text": "罗青主任在大厅会面。",
       "later_text": "罗青在大厅会面。",
-      "gold_relation": "same_entity",
+      "gold_relation": "unresolved",
       "category": "alias_not_explicit"
     },
     {

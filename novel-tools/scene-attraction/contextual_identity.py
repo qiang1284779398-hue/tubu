@@ -80,19 +80,27 @@ def event_signature(text):
 
 
 
+def _normalize_person_name(value):
+    value = str(value or "")
+    for title in sorted(_PERSON_TITLES, key=len, reverse=True):
+        if value.endswith(title) and len(value) > len(title):
+            return value[:-len(title)]
+    return value
+
+
 def _person_mentions(text, offset=0):
     """Return conservative person-name spans; no statistical NER is assumed."""
     text = str(text or "")
     mentions = []
     for title in _PERSON_TITLES:
         for m in re.finditer(r"([\\u4e00-\\u9fff]{1,3})" + re.escape(title), text):
-            mentions.append({"name": m.group(1), "start": offset + m.start(1),
+            mentions.append({"name": _normalize_person_name(m.group(1)), "start": offset + m.start(1),
                              "end": offset + m.end(1), "surface": m.group(0)})
     for pattern in _ALIAS_PATTERNS:
         for m in pattern.finditer(text):
             for group_index in (1, 2):
                 start, end = m.span(group_index)
-                mentions.append({"name": m.group(group_index), "start": offset + start,
+                mentions.append({"name": _normalize_person_name(m.group(group_index)), "start": offset + start,
                                  "end": offset + end, "surface": m.group(0)})
     # Keep only distinct spans, preserving the closest mention ordering.
     unique = {}
@@ -134,7 +142,7 @@ def resolve_local_pronoun_antecedent(earlier_context, later_context,
         if ra != rb:
             parent[rb] = ra
     for group in _alias_groups(combined):
-        values = list(group)
+        values = [_normalize_person_name(value) for value in group]
         if len(values) == 2:
             union(values[0], values[1])
     identities = {}

@@ -6,6 +6,7 @@ previously detected state change. Candidates never erase the original evidence
 and never alter scene status automatically.
 """
 import re
+from state_object_binding import binding_compatibility
 
 COUNTER_PATTERNS = {
     "goal": re.compile(r"(?:又改回|重新改回|恢复原(?:定)?目标|仍然坚持原目标|(?:并未|没有)放弃(?:原|原定|原来的|原先的)?目标|目标并未改变|仍按原计划)"),
@@ -63,6 +64,9 @@ def audit_state_change_counterevidence(paragraphs, state_changes):
                     clause = paragraph[max(0, paragraph.rfind("。", 0, match.start()) + 1):end]
                     if UNASSERTED.search(prefix + clause) or DENIAL.search(clause):
                         continue
+                    binding = binding_compatibility(original_quote, paragraph)
+                    if not binding["compatible"]:
+                        continue
                     shared = sorted(original_anchors & _anchors(paragraph))
                     if len(shared) < 2 and not any(len(term) >= 4 for term in shared):
                         continue
@@ -78,6 +82,9 @@ def audit_state_change_counterevidence(paragraphs, state_changes):
                                 resolution_clause = later_paragraph[max(0, later_paragraph.rfind("。", 0, resolution_match.start()) + 1):resolution_end]
                                 if UNASSERTED.search(resolution_prefix + resolution_clause) or DENIAL.search(resolution_clause):
                                     continue
+                                resolution_binding = binding_compatibility(paragraph, later_paragraph)
+                                if not resolution_binding["compatible"]:
+                                    continue
                                 resolution_shared = sorted(_anchors(paragraph) & _anchors(later_paragraph))
                                 if len(resolution_shared) < 2 and not any(len(term) >= 4 for term in resolution_shared):
                                     continue
@@ -86,6 +93,7 @@ def audit_state_change_counterevidence(paragraphs, state_changes):
                                     "trigger": resolution_match.group(0),
                                     "quote": later_paragraph[:220],
                                     "shared_anchors": resolution_shared[:10],
+                                    "object_binding": resolution_binding,
                                     "status": "LATER_REVERSAL_CANDIDATE",
                                 }
                                 break
@@ -98,6 +106,7 @@ def audit_state_change_counterevidence(paragraphs, state_changes):
                         "original_trigger": hit.get("trigger", ""),
                         "counterevidence_trigger": match.group(0),
                         "shared_anchors": shared[:10],
+                        "object_binding": binding,
                         "original_quote": original_quote[:220],
                         "counterevidence_quote": paragraph[:220],
                         "status": "COUNTEREVIDENCE_CANDIDATE",

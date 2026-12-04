@@ -288,25 +288,25 @@ _REINTERPRETATION_SUPPORT_STOP = {
 
 
 def _reinterpretation_support_anchors(value, subject=""):
-    """Extract distinctive lexical anchors from a revealed value, not its subject."""
-    value = str(value or "")
-    subject = str(subject or "")
+    """Extract phrase-level anchors; do not manufacture evidence from every n-gram."""
+    value = str(value or "").strip()
+    subject = str(subject or "").strip()
     anchors = set(re.findall(r"[A-Za-z0-9]{5,}", value.lower()))
-    # A value consisting only of a place label is not treated as a clue anchor.
-    if re.fullmatch(r".{1,8}(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)", value):
-        return sorted(anchors)
-    # Chinese candidates are contiguous spans; longer spans are preferred.
-    for length in range(min(18, len(value)), 2, -1):
-        for start in range(0, len(value) - length + 1):
-            part = value[start:start + length]
-            if not re.fullmatch(r"[\u4e00-\u9fff]+", part):
-                continue
-            if part in _REINTERPRETATION_SUPPORT_STOP or part in subject:
-                continue
-            if re.search(r"(?:先生|女士|小姐|主任|经理|警官|队长|医生|律师|某)$", part):
-                continue
-            if re.search(r"(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)$", part):
-                continue
+    # Split only at explicit separators. A complete distinctive Chinese phrase
+    # is one anchor; overlapping fragments are deliberately not counted as extras.
+    chunks = re.split(r"[，,。；;：:、|/]+|(?:并且|以及|同时|另外|而且)", value)
+    place_suffix = r"(?:街|路|巷|区|市|省|县|镇|村|仓库|大厅|房间|办公室|车站|医院|学校)$"
+    for chunk in chunks:
+        part = chunk.strip(" \t\r\n“”‘’\"'（）()【】[] ")
+        if len(part) < 3 or not re.fullmatch(r"[\u4e00-\u9fff]+", part):
+            continue
+        if part in _REINTERPRETATION_SUPPORT_STOP or part in subject:
+            continue
+        if re.search(r"(?:先生|女士|小姐|主任|经理|警官|队长|医生|律师|某)$", part):
+            continue
+        if re.search(place_suffix, part):
+            continue
+        if len(part) >= 5:
             anchors.add(part)
     return sorted(anchors, key=lambda x: (-len(x), x))
 

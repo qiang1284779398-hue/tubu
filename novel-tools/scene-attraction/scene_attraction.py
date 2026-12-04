@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.21.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.22.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
@@ -22,7 +22,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.21.0"
+VERSION = "1.22.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -1064,6 +1064,11 @@ def markdown_report(report):
                         lines.append("  - 上下文关系候选：" + relation.get("relation", "unresolved") +
                                      "；判定依据=" + relation.get("decision_reason", "") +
                                      "；共享事件动作=" + "、".join(relation.get("shared_event_actions", [])))
+                        pronoun = relation.get("pronoun_resolution", {})
+                        if pronoun:
+                            lines.append("  - 局部代词指代：" + pronoun.get("status", "未检出") +
+                                         "；候选=" + "、".join("/".join(x.get("names", [])) for x in pronoun.get("candidates", [])) +
+                                         "；证据窗口=" + pronoun.get("evidence_window", ""))
             if item.get("directional_cue_spans"):
                 lines.append("  - 附近疑点线索：" + "、".join(item["directional_cue_spans"]))
             for support in item.get("directional_supporting_quotes", [])[:4]:

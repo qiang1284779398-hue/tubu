@@ -11,6 +11,7 @@ from scene_attraction import (
     state_change_evidence,
     state_delta_fingerprint,
     state_delta_repeat_candidates,
+    normalized_state_delta_repeat_candidates,
 )
 
 
@@ -27,7 +28,7 @@ def make_scene(scene_id: str, quote: str) -> dict:
     return scene
 
 
-def score_cases(cases: list[dict]) -> dict:
+def score_cases(cases: list[dict], detector=state_delta_repeat_candidates) -> dict:
     rows = []
     tp = fp = fn = tn = 0
     for case in cases:
@@ -45,7 +46,7 @@ def score_cases(cases: list[dict]) -> dict:
             },
         }
         right = make_scene(case["id"] + "_B", case["right"])
-        predicted = bool(state_delta_repeat_candidates([left, middle, right]))
+        predicted = bool(detector([left, middle, right]))
         expected = bool(case["expected_repeat"])
         if predicted and expected:
             tp += 1
@@ -81,12 +82,24 @@ def score_cases(cases: list[dict]) -> dict:
 
 
 def run_corpus(corpus: dict) -> dict:
-    gate = score_cases(corpus.get("cases", []))
-    challenge = score_cases(corpus.get("challenge_cases", []))
+    frozen = corpus.get("cases", [])
+    exploratory = corpus.get("challenge_cases", [])
+    gate = score_cases(frozen)
+    challenge = score_cases(exploratory)
+    normalized_gate = score_cases(frozen, normalized_state_delta_repeat_candidates)
+    normalized_challenge = score_cases(
+        exploratory, normalized_state_delta_repeat_candidates
+    )
     return {
         "corpus_version": corpus.get("corpus_version", "unknown"),
-        "frozen_regression_gate": gate,
-        "exploratory_challenge_set": challenge,
+        "lexical_detector": {
+            "frozen_regression_gate": gate,
+            "exploratory_challenge_set": challenge,
+        },
+        "normalized_rule_detector_experimental": {
+            "frozen_regression_gate": normalized_gate,
+            "exploratory_challenge_set": normalized_challenge,
+        },
         "strict_gate_errors": (
             gate["confusion"]["FP"] + gate["confusion"]["FN"]
         ),

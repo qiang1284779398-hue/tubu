@@ -432,3 +432,16 @@ SAE_SEMANTIC_THRESHOLD=0.62
 
 
 v1.28.0 回归补充：新增测试覆盖“状态变化 → 后续反证 → 同场景再次恢复”的完整三段序列；恢复候选保留独立证据，不自动抵消中间反证。
+
+## v1.29.0 场景内状态变化有效性证据账
+
+新增 `audit_state_change_effectiveness()`，把已登记的状态变化与后续佐证、反证、恢复候选合并成一条可追溯记录。每条变化会落入以下状态之一：
+
+- `CHANGE_WITH_LATER_SCENE_LOCAL_SUPPORT`：后续同场景行为/结果出现共享锚点佐证。
+- `TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE`：反证之后又发现恢复候选；原变化、反证、恢复三者分别保留。
+- `REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE`：后续反证候选目前是最后一条已检测状态证据。
+- `CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED`：没有找到后续轨迹，只能标记未核验，**不能判定变化没有发生**。
+
+该账本已进入每个场景的 JSON 输出和摘要计数。它只覆盖单场景、有限词表和词面锚点；不判断语义真伪、因果、跨场景持续性或文学价值，不删除原变化，不自动改变 PASS/WARN/REVIEW。
+
+v1.29.0 新增五项回归测试，覆盖未核验、后续佐证、反证、反证后恢复及作用域/自动判定保护。固定合成测试通过只代表这些回归样例符合预期，不代表真实小说准确率。

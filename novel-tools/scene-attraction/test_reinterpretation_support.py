@@ -259,7 +259,7 @@ class ReinterpretationSupportTests(unittest.TestCase):
     def test_audit_report_exposes_semantic_candidate_count_and_markdown(self):
         first = "墙上的钟表慢了七分钟。" + ("守夜人反复看了一眼表盘。" * 30)
         second = "调查员终于发现，监控时间其实被人为修改过。" + ("他重新核对监控记录。" * 30)
-        report = audit_text("第一章\\n\\n" + first + "\\n\\n***\\n\\n" + second)
+        report = audit_text("第一章\n\n" + first + "\n\n***\n\n" + second)
         self.assertIn("information_semantic_reinterpretation_candidates", report["summary"])
         self.assertGreaterEqual(report["summary"]["information_semantic_reinterpretation_candidates"], 0)
         self.assertIn("跨表达语义关联", markdown_report(report))

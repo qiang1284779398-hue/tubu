@@ -33,9 +33,6 @@ jobs:
         env:
           SAE_DISABLE_OPTIONAL: "1"
         run: python calibrate_semantic.py --strict
-      - name: Run contextual relation calibration (enhanced)
-        working-directory: novel-tools/scene-attraction
-        run: python calibrate_contextual.py --strict
       - name: Run contextual relation calibration (stdlib)
         working-directory: novel-tools/scene-attraction
         env:
@@ -52,3 +49,6 @@ jobs:
       - name: Run semantic calibration (enhanced)
         working-directory: novel-tools/scene-attraction
         run: python calibrate_semantic.py --strict
+      - name: Run contextual relation calibration (enhanced)
+        working-directory: novel-tools/scene-attraction
+        run: python calibrate_contextual.py --strict

@@ -146,8 +146,8 @@ def _pronoun_role_cue(prefix):
     clause = re.split(r"[。！？；\n]", str(prefix or ""))[-1]
     clause = clause[-48:]
     cues = (
-        (r"(?:作为|以).{0,12}(?:接收者|收件人|受领方)(?:身份)?[，,、\\s]*$", "recipient"),
-        (r"(?:作为|以).{0,12}(?:交付者|递交者|发送方|转交者)(?:身份)?[，,、\\s]*$", "actor"),
+        (r"(?:作为|以).{0,12}(?:接收者|收件人|受领方)(?:身份)?[，,、\s]*$", "recipient"),
+        (r"(?:作为|以).{0,12}(?:交付者|递交者|发送方|转交者)(?:身份)?[，,、\s]*$", "actor"),
     )
     found = {role for pattern, role in cues if re.search(pattern, clause)}
     return next(iter(found)) if len(found) == 1 else None

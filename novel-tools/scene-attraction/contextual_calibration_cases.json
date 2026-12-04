@@ -65,8 +65,8 @@
     },
     {
       "case_id": "F10",
-      "earlier_text": "罗青检查了门锁。",
-      "later_text": "罗青发现文件被篡改。",
+      "earlier_text": "罗青主任刷卡进入门口。",
+      "later_text": "罗青主任发现文件被篡改。",
       "gold_relation": "different_event",
       "category": "person_different_events"
     },
@@ -277,8 +277,8 @@
     },
     {
       "case_id": "C10",
-      "earlier_text": "罗青在医院会面。",
-      "later_text": "罗青在医院接到来电。",
+      "earlier_text": "罗青主任在医院会面。",
+      "later_text": "罗青主任在医院接到来电。",
       "gold_relation": "different_event",
       "category": "same_person_different_event"
     },
@@ -299,7 +299,7 @@
     {
       "case_id": "C13",
       "earlier_text": "周师傅（老周）在仓库刷卡进入。",
-      "later_text": "老周在仓库刷卡进入。",
+      "later_text": "老周（周师傅）在仓库刷卡进入。",
       "gold_relation": "same_entity",
       "category": "explicit_alias"
     },

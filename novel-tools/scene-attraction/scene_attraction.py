@@ -663,7 +663,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
            "interpretation":"heuristic_positions_only"}
     state_changes = state_change_evidence(paras)
     progression = scene_progression_evidence(paras)
-change_followthrough = state_change_followthrough(paras, state_changes)
+    change_followthrough = state_change_followthrough(paras, state_changes)
     counterevidence = audit_state_change_counterevidence(paras, state_changes)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")

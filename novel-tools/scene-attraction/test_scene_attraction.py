@@ -210,6 +210,25 @@ class SceneAttractionTests(unittest.TestCase):
         )
         scene = audit_text(text)["scenes"][0]
         self.assertEqual(scene["state_change_dimensions"], [])
+    
+    def test_base_state_changes_filter_long_distance_hypothetical_and_rumour(self):
+        text = (
+            "第一章\\n\\n"
+            "如果调查组查明账本被调包，就会启动复核程序。\\n\\n"
+            "传闻同伴背叛了罗青，把撤离路线交给追捕者。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        self.assertEqual(scene["state_change_dimensions"], [])
+
+    def test_base_state_change_keeps_asserted_fact_after_adversative(self):
+        text = (
+            "第一章\\n\\n"
+            "董事会拟撤销林岚的数据库权限，但系统管理员已经撤销罗青的数据库权限。"
+        )
+        scene = audit_text(text)["scenes"][0]
+        self.assertIn("resource", scene["state_change_dimensions"])
+        hit = scene["state_changes"]["resource"][0]
+        self.assertIn("撤销", hit["trigger"])
 
     def test_state_change_report_keeps_body_evidence(self):
         text = "第一章\n\n罗青终于查明账本被调包，拿到了新的证据。"
@@ -476,7 +495,7 @@ class SceneAttractionTests(unittest.TestCase):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.9.1")
+        self.assertEqual(report["version"], "1.9.2")
 
 if __name__ == "__main__":
     unittest.main()

@@ -220,5 +220,96 @@
       "frozen": true
     }
   ],
-  "challenge_cases": []
+  "challenge_cases": [
+    {
+      "case_id": "C01",
+      "earlier_text": "墙上的钟表慢了七分钟。",
+      "later_text": "钟表其实停在凌晨两点。",
+      "gold_match": false,
+      "category": "same_topic_unrelated",
+      "notes": "同一物件主题但不同事件",
+      "frozen": false
+    },
+    {
+      "case_id": "C02",
+      "earlier_text": "值班日志被删除了两页。",
+      "later_text": "仓库交接记录被人删除，内容无法恢复。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "记录删除的相同事实类型",
+      "frozen": false
+    },
+    {
+      "case_id": "C03",
+      "earlier_text": "有人盗用了他的账号登录系统。",
+      "later_text": "有人用别人的密码进入财务后台。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "账号冒用的跨表达",
+      "frozen": false
+    },
+    {
+      "case_id": "C04",
+      "earlier_text": "地图坐标与现场位置明显不符。",
+      "later_text": "地图版本太旧，导致导航路线偏离。",
+      "gold_match": false,
+      "category": "same_topic_unrelated",
+      "notes": "位置偏差但原因与事实不同",
+      "frozen": false
+    },
+    {
+      "case_id": "C05",
+      "earlier_text": "文件被人篡改，签名遭到替换。",
+      "later_text": "文件格式被修改，字体换成宋体。",
+      "gold_match": false,
+      "category": "lexical_overlap_false",
+      "notes": "修改一词重合但不是伪造篡改",
+      "frozen": false
+    },
+    {
+      "case_id": "C06",
+      "earlier_text": "这封信的来源一直不明。",
+      "later_text": "邮件的真实发件服务器是内部中继站。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "来源身份揭示",
+      "frozen": false
+    },
+    {
+      "case_id": "C07",
+      "earlier_text": "他在门口喝完一杯茶。",
+      "later_text": "监控时间其实被人为修改过。",
+      "gold_match": false,
+      "category": "forced_reveal_without_setup",
+      "notes": "后文解释没有前文线索",
+      "frozen": false
+    },
+    {
+      "case_id": "C08",
+      "earlier_text": "门禁记录显示刷卡者不是本人。",
+      "later_text": "演员不是本人出演，替身完成动作戏。",
+      "gold_match": false,
+      "category": "lexical_overlap_false",
+      "notes": "身份措辞表面相似但语境不同",
+      "frozen": false
+    },
+    {
+      "case_id": "C09",
+      "earlier_text": "定位信号突然漂移到河对岸。",
+      "later_text": "手机定位误差来自高楼遮挡。",
+      "gold_match": false,
+      "category": "same_topic_unrelated",
+      "notes": "同属定位问题但并非同一线索",
+      "frozen": false
+    },
+    {
+      "case_id": "C10",
+      "earlier_text": "有人冒名顶替了值班人员。",
+      "later_text": "门禁记录的指纹与登记样本不符。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "冒名与身份凭证不符",
+      "frozen": false
+    }
+  ]
 }

@@ -81,7 +81,7 @@ def audit_cross_paragraph_identity_stability(text):
     Pronouns across paragraph boundaries are never auto-resolved here.
     """
     raw = str(text or "")
-    paragraphs = [part.strip() for part in re.split(r"\\n+", raw) if part.strip()]
+    paragraphs = [part.strip() for part in re.split(r"\n+", raw) if part.strip()]
     rows = []
     for index in range(1, len(paragraphs)):
         previous, current = paragraphs[index - 1], paragraphs[index]
@@ -89,7 +89,7 @@ def audit_cross_paragraph_identity_stability(text):
         right = _person_mentions(current)
         left_names = {item["name"] for item in left}
         right_names = {item["name"] for item in right}
-        combined = previous + "\\n" + current
+        combined = previous + "\n" + current
         aliases = []
         for group in _alias_groups(combined):
             normalized = sorted({_normalize_person_name(value) for value in group})

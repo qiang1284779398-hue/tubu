@@ -221,12 +221,12 @@ def information_value_type(atom, prior_atoms):
         return "new_cause_candidate", "explicit_cause_relation"
     if relation in ("actor", "identity"):
         return "new_identity_candidate", "explicit_actor_or_identity_relation"
-    if relation in ("source", "instrument", "location", "identifier"):
-        return "new_attribute_candidate", "explicit_attribute_relation"
     subject_seen = any(
         _shared_spans(atom.get("subject_span", ""), prior.get("subject_span", ""))
         for prior in prior_atoms
     )
     if not subject_seen:
         return "new_object_candidate", "no_lexical_subject_match_in_prior_atoms"
+    if relation in ("source", "instrument", "location", "identifier"):
+        return "new_attribute_candidate", "explicit_attribute_relation"
     return "new_relation_candidate", "explicit_relation_on_lexically_seen_subject"

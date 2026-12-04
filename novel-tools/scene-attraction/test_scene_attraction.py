@@ -544,7 +544,22 @@ class SceneAttractionTests(unittest.TestCase):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.28.0")
+        self.assertEqual(report["version"], "1.29.0")
+
+
+    def test_state_change_effectiveness_is_exposed_in_scene_and_summary(self):
+        text = (
+            "第一章\\n\\n罗青拿到合同编号A-7789，合同已经生效。\\n\\n"
+            "合同编号A-7789被撤销，款项未到账。\\n\\n"
+            "合同编号A-7789重新生效，款项已到账。"
+        )
+        report = audit_text(text)
+        scene = report["scenes"][0]
+        self.assertIn("state_change_effectiveness", scene)
+        self.assertGreaterEqual(scene["state_change_effectiveness"]["candidate_count"], 1)
+        self.assertIn("state_change_effectiveness_rows", report["summary"])
+        self.assertGreaterEqual(report["summary"]["state_change_effectiveness_rows"], 1)
+        self.assertEqual(scene["status"], "WARN" if "NO_LATE_CHANGE_SIGNAL" in scene["flags"] else scene["status"])
 
 if __name__ == "__main__":
     unittest.main()

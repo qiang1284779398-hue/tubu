@@ -310,6 +310,77 @@ def state_delta_fingerprint(scene):
     }
 
 
+# Narrow, rule-based transition classes for an experimental second-pass detector.
+# These classes describe explicit textual patterns, not full semantic understanding.
+STATE_DELTA_CLASS_PATTERNS = [
+    ("information", "financial_record_discrepancy",
+     re.compile(r"(?:账本|货单|采购单|付款凭证|入库签收|财务入账).{0,28}(?:未登记|虚报|重复报销|不符|对不上|涂改|隐瞒)")),
+    ("information", "evidence_tampering_or_removal",
+     re.compile(r"(?:(?:证词|录音|供述|档案|材料|印章|合同).{0,18}(?:抽走|剪掉|伪造|篡改|缺失))|(?:(?:被抽走|被剪掉|遭到篡改|遭到伪造).{0,12}(?:证词|录音|供述|档案|材料))")),
+    ("information", "false_identity_attribution",
+     re.compile(r"(?:签名|门禁记录|指纹|刷卡).{0,18}(?:并非|不是|不属于|不符)")),
+    ("resource", "priority_or_exclusive_access_granted",
+     re.compile(r"(?:独家使用权|优先装卸权|优先使用权|独家经营权)")),
+    ("resource", "administrative_authority_granted",
+     re.compile(r"(?:授予|允许|代行).{0,14}(?:签字权|审批权|批准权|审批)")),
+    ("resource", "access_right_revoked",
+     re.compile(r"(?:撤销|冻结|取消).{0,14}(?:权限|通行资格|访问权|进入资格)")),
+    ("risk", "concealed_identity_or_location_exposed",
+     re.compile(r"(?:身份暴露|行踪暴露|位置暴露|秘密会面的地点.{0,8}(?:泄露|暴露)|安全屋.{0,8}(?:泄露|暴露)|据点.{0,8}(?:泄露|暴露)|被警方盯上|遭到.{0,8}追查|锁定.{0,12}(?:落脚点|住址|路线))")),
+    ("relationship", "cooperation_terminated",
+     re.compile(r"(?:正式决裂|彻底反目|撤销共同经营协议|解除共同项目授权|停止分红|停止收益分配)")),
+    ("relationship", "internal_betrayal_leaks_secret",
+     re.compile(r"(?:背叛|出卖).{0,24}(?:路线|名单|情报|秘密|机密|供给|交给)")),
+    ("relationship", "alliance_or_shared_operation_formed",
+     re.compile(r"(?:正式结盟|结成同盟|结成联盟|共同承担).{0,24}(?:成本|风险|费用|安全)")),
+    ("goal", "switch_from_immediate_task_to_perpetrator",
+     re.compile(r"(?:(?:不再|放弃).{0,16}(?:寻找|营救|解决|处理).{0,20}(?:转而|开始).{0,12}(?:追查|调查))|(?:转而追查|开始调查).{0,16}(?:幕后|下令|责任人)")),
+    ("risk", "immediate_threat_neutralized",
+     re.compile(r"(?:警报解除|危机解除|闯入者已经撤离|可疑人员已被控制|即时威胁消除|恢复安全状态)")),
+]
+
+
+def state_delta_classes(text):
+    """Return narrow explicit transition classes; no embedding or semantic model."""
+    return sorted({(dimension, label) for dimension, label, pattern
+                    in STATE_DELTA_CLASS_PATTERNS if pattern.search(text)})
+
+
+def normalized_state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
+                                             min_chars=260):
+    """Experimental same-class repeat screen; stricter than dimension-only matching."""
+    found = []
+    for i, left in enumerate(chapter_scenes):
+        if left.get("characters", 0) < min_chars:
+            continue
+        left_classes = set(state_delta_classes(left.get("excerpt", "")))
+        if not left_classes:
+            continue
+        for j in range(i + min_gap, min(len(chapter_scenes), i + max_gap + 1)):
+            right = chapter_scenes[j]
+            if right.get("characters", 0) < min_chars:
+                continue
+            shared = sorted(left_classes & set(state_delta_classes(right.get("excerpt", ""))))
+            if not shared:
+                continue
+            found.append({
+                "left": left["scene_id"], "right": right["scene_id"],
+                "intervening_scenes": j-i-1,
+                "matched_transition_classes": [
+                    {"dimension": dimension, "class": label}
+                    for dimension, label in shared
+                ],
+                "status": "REVIEW",
+                "flag": "POSSIBLE_NORMALIZED_STATE_DELTA_REPEAT",
+                "interpretation": "same_narrow_rule_class_not_semantic_proof",
+                "evidence": {
+                    "left_scene_excerpt": left.get("excerpt", ""),
+                    "right_scene_excerpt": right.get("excerpt", "")
+                }
+            })
+    return found
+
+
 def shared_anchor_spans(left_text, right_text, min_span=4):
     """Return independent exact text spans shared by two change quotes.
 

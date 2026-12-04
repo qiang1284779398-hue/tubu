@@ -410,8 +410,13 @@ class SceneAttractionTests(unittest.TestCase):
         later = "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。" + ("审计人员再次核对付款凭证和入账记录。") * 12
         nl = chr(10)
         text = "第一章" + nl + nl + first + nl + nl + "***" + nl + nl + middle + nl + nl + "***" + nl + nl + later
+        self.assertIn(("information", "financial_record_discrepancy"), state_delta_classes(first))
+        self.assertIn(("information", "financial_record_discrepancy"), state_delta_classes(later))
         report = audit_text(text)
-        self.assertGreaterEqual(report["summary"]["normalized_state_delta_repeat_warnings"], 1)
+        self.assertGreaterEqual(
+            report["summary"]["normalized_state_delta_repeat_warnings"], 1,
+            msg=str([(s["characters"], s["excerpt"][:90]) for s in report["scenes"]])
+        )
         item = report["normalized_state_delta_repeat_warnings"][0]
         self.assertEqual(item["flag"], "POSSIBLE_NORMALIZED_STATE_DELTA_REPEAT")
         right = next(scene for scene in report["scenes"] if scene["scene_id"] == item["right"])

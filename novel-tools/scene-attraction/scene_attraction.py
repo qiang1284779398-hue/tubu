@@ -340,10 +340,48 @@ STATE_DELTA_CLASS_PATTERNS = [
 ]
 
 
+UNASSERTED_TRANSITION_CUES = re.compile(
+    r"(?:尚未(?:通过|实施|生效|发生|确认|证实|表决)?|并未|没有|未曾|不曾|未能|还没|"
+    r"如果|假如|除非|只有|一旦|可能|拟|准备|计划|打算|考虑|提议|建议|"
+    r"传闻|传言|说法|据称|声称|所谓)"
+)
+DENIED_CLAIM_CUES = re.compile(
+    r"(?:的说法不成立|传闻不实|传言不实|被证伪|并非事实|是假消息|不是真的|并不属实)"
+)
+
+
+def _transition_match_is_asserted(text, match, label):
+    """Reject plans, hypotheticals, rumours and explicit denials around a rule hit.
+
+    This is a conservative clause-level guard, not general Chinese negation parsing.
+    The identity-attribution class intentionally contains '不是/并非' as its
+    positive factual pattern, so those tokens are not globally treated as negation.
+    """
+    left = max(text.rfind(mark, 0, match.start()) for mark in "。！？；\n")
+    right_candidates = [text.find(mark, match.end()) for mark in "。！？；\n"]
+    right_candidates = [pos for pos in right_candidates if pos >= 0]
+    clause = text[left + 1:(min(right_candidates) if right_candidates else len(text))]
+    if UNASSERTED_TRANSITION_CUES.search(clause):
+        return False
+    if DENIED_CLAIM_CUES.search(clause):
+        return False
+    # A phrase like “安全屋的位置已经暴露” is asserted; “安全屋的位置暴露
+    # 的计划尚未执行” is not. The generic cues above catch most, this catches
+    # explicit post-event qualification not covered by punctuation.
+    if re.search(r"(?:尚未执行|尚未实施|没有发生|并未发生|仍未发生|只是提案|只是讨论)", clause):
+        return False
+    return True
+
+
 def state_delta_classes(text):
-    """Return narrow explicit transition classes; no embedding or semantic model."""
-    return sorted({(dimension, label) for dimension, label, pattern
-                    in STATE_DELTA_CLASS_PATTERNS if pattern.search(text)})
+    """Return narrow asserted transition classes; no embedding or semantic model."""
+    found = set()
+    for dimension, label, pattern in STATE_DELTA_CLASS_PATTERNS:
+        for match in pattern.finditer(text):
+            if _transition_match_is_asserted(text, match, label):
+                found.add((dimension, label))
+                break
+    return sorted(found)
 
 
 def normalized_state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,

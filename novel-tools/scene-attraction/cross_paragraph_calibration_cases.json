@@ -14,7 +14,7 @@
     },
     {
       "case_id": "CP03",
-      "text": "周师傅走进仓库。\n老王检查门锁。",
+      "text": "周师傅走进仓库。\n老周主任检查门锁。",
       "gold": "UNRESOLVED_NAME_VARIANT"
     },
     {
@@ -46,7 +46,7 @@
   "challenge_cases": [
     {
       "case_id": "CPC01",
-      "text": "周师傅走进仓库。\n老周检查门锁。",
+      "text": "周师傅走进仓库。\n老周主任检查门锁。",
       "gold": "UNRESOLVED_NAME_VARIANT"
     },
     {
@@ -56,7 +56,7 @@
     },
     {
       "case_id": "CPC03",
-      "text": "周师傅走进仓库。\n周师傅视角切换，王主任打开文件。",
+      "text": "周师傅走进仓库。\n视角转到王主任这边，王主任打开文件。",
       "gold": "UNRESOLVED_POV_BOUNDARY"
     },
     {

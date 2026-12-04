@@ -3,7 +3,7 @@ import unittest
 
 from information_atoms import information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from scene_attraction import audit_text, markdown_report
-from semantic_support import semantic_pair_match
+from semantic_support import semantic_pair_match, semantic_pair_match_many
 
 
 def scene(scene_id, body):
@@ -295,6 +295,27 @@ class ReinterpretationSupportTests(unittest.TestCase):
         generic_clock = semantic_pair_match("墙上挂着一只钟表", "监控室里有一台摄像机")
         self.assertFalse(generic_record["matched"])
         self.assertFalse(generic_clock["matched"])
+
+
+
+    def test_semantic_batch_encodes_unique_sentences_in_one_call(self):
+        class CountingEncoder:
+            def __init__(self):
+                self.calls = []
+            def encode(self, texts, normalize_embeddings=True):
+                self.calls.append(list(texts))
+                return [[1.0, 0.0] for _ in texts]
+        encoder = CountingEncoder()
+        results = semantic_pair_match_many(
+            ["旧钟表每天慢七分钟", "监控记录被人为修改", "旧钟表每天慢七分钟"],
+            "时间线索其实遭到人为修改",
+            encoder=encoder,
+            threshold=0.58,
+        )
+        self.assertEqual(len(encoder.calls), 1)
+        self.assertEqual(len(encoder.calls[0]), 3)
+        self.assertEqual(len(results), 3)
+        self.assertTrue(all(item["matched"] for item in results))
 
 
 

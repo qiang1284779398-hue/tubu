@@ -177,7 +177,7 @@ class ContextualIdentityTests(unittest.TestCase):
     def test_identity_attribute_conflict_is_candidate_only(self):
         from identity_conflicts import audit_identity_attribute_conflicts
         r = audit_identity_attribute_conflicts(
-            "周师傅的身份证号是110101199001011234。\\n周师傅的身份证号是110101199001011235。")
+            "周师傅的身份证号是110101199001011234。\n周师傅的身份证号是110101199001011235。")
         self.assertEqual(r["conflict_count"], 1)
         self.assertEqual(r["comparisons"][0]["status"], "IDENTITY_ATTRIBUTE_CONFLICT_CANDIDATE")
         self.assertFalse(r["comparisons"][0]["auto_identity_decision"])
@@ -186,13 +186,13 @@ class ContextualIdentityTests(unittest.TestCase):
     def test_job_title_and_event_role_changes_are_not_identity_conflicts(self):
         from identity_conflicts import audit_identity_attribute_conflicts
         r = audit_identity_attribute_conflicts(
-            "王主任在第一场负责接收。\\n王主任在第二场负责交付，后来升任队长。")
+            "王主任在第一场负责接收。\n王主任在第二场负责交付，后来升任队长。")
         self.assertEqual(r["conflict_count"], 0)
 
     def test_different_persons_are_not_compared(self):
         from identity_conflicts import audit_identity_attribute_conflicts
         r = audit_identity_attribute_conflicts(
-            "周师傅的身份证号是110101199001011234。\\n王主任的身份证号是110101199001011235。")
+            "周师傅的身份证号是110101199001011234。\n王主任的身份证号是110101199001011235。")
         self.assertEqual(r["comparison_count"], 0)
 
     def test_identity_attribute_calibration_corpus(self):

@@ -1,0 +1,224 @@
+{
+  "corpus_version": "1.0",
+  "purpose": "人工编写的成对语义关联诊断样本；标签判断两句是否描述同一条线索/事实关联，不代表小说伏笔质量。当前是合成基准，尚未经过外部盲标。",
+  "label_policy": "gold_match=true 表示前后句存在可辩护的同一事实线索/解释关联；仅同主题、同类别或词面相似而无共同事件时为 false。",
+  "frozen_cases": [
+    {
+      "case_id": "T01",
+      "earlier_text": "钟表慢七分钟，守夜人记下偏差。",
+      "later_text": "监控时间其实被人为修改过。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "同一时间异常主题，表达不同",
+      "frozen": true
+    },
+    {
+      "case_id": "T02",
+      "earlier_text": "值班日志被人悄悄删除了两页。",
+      "later_text": "其实巡检记录遭到人为删改。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "记录载体不同，均指向记录篡改",
+      "frozen": true
+    },
+    {
+      "case_id": "T03",
+      "earlier_text": "有人冒用失踪船员的身份进入港区。",
+      "later_text": "门禁记录显示刷卡者并不是登记的本人。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "身份冒用与门禁身份不符",
+      "frozen": true
+    },
+    {
+      "case_id": "T04",
+      "earlier_text": "定位信号突然漂移到河对岸。",
+      "later_text": "门禁记录的位置与实际现场对不上。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "位置/定位异常",
+      "frozen": true
+    },
+    {
+      "case_id": "T05",
+      "earlier_text": "这封信的来源一直不明。",
+      "later_text": "后来查明它的真正来源是内部邮箱。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "来源不明与真正来源揭示",
+      "frozen": true
+    },
+    {
+      "case_id": "T06",
+      "earlier_text": "档案文件被人替换，原件不翼而飞。",
+      "later_text": "审计日志遭到篡改，关键条目被修改。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "不同记录载体的篡改",
+      "frozen": true
+    },
+    {
+      "case_id": "T07",
+      "earlier_text": "有人盗用了他的账号登录系统。",
+      "later_text": "调查发现登录者不是账号登记本人。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "账号盗用与非本人登录",
+      "frozen": true
+    },
+    {
+      "case_id": "T08",
+      "earlier_text": "地图坐标与现场位置明显不符。",
+      "later_text": "监控画面显示的地点和实际地点对不上。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "地点/坐标不一致",
+      "frozen": true
+    },
+    {
+      "case_id": "T09",
+      "earlier_text": "发件地址显示来自外部服务器。",
+      "later_text": "邮件的实际来源却是公司内部中继站。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "发件源与实际来源揭示",
+      "frozen": true
+    },
+    {
+      "case_id": "T10",
+      "earlier_text": "监控时间出现异常，和墙上时钟差了七分钟。",
+      "later_text": "值班钟表其实被人调慢了七分钟。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "同一时间偏差的不同表述",
+      "frozen": true
+    },
+    {
+      "case_id": "T11",
+      "earlier_text": "仓库记录被删除了一段交接内容。",
+      "later_text": "后来发现运输日志也被人删改。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "记录删除的跨载体线索",
+      "frozen": true
+    },
+    {
+      "case_id": "T12",
+      "earlier_text": "他的指纹与登记样本不符，身份存疑。",
+      "later_text": "原来有人冒名顶替了值班人员。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "身份不符与冒名",
+      "frozen": true
+    },
+    {
+      "case_id": "F01",
+      "earlier_text": "钟表慢七分钟，守夜人记下偏差。",
+      "later_text": "会议室的时钟停了，大家决定换电池。",
+      "gold_match": false,
+      "category": "topical_but_unrelated",
+      "notes": "同属钟表话题但无共同事实",
+      "frozen": true
+    },
+    {
+      "case_id": "F02",
+      "earlier_text": "监控时间被人为修改，案发记录错位。",
+      "later_text": "另一台监控时间被人为修改，是设备维护测试。",
+      "gold_match": false,
+      "category": "same_concept_different_event",
+      "notes": "共享时间异常类别但独立事件",
+      "frozen": true
+    },
+    {
+      "case_id": "F03",
+      "earlier_text": "有人冒用他的身份进入仓库。",
+      "later_text": "演员在舞台上冒充国王，完成一场演出。",
+      "gold_match": false,
+      "category": "lexical_or_concept_overlap_false",
+      "notes": "冒充/身份词面近似但语义任务无关",
+      "frozen": true
+    },
+    {
+      "case_id": "F04",
+      "earlier_text": "门禁定位显示他在东门。",
+      "later_text": "手机定位漂移到了西山，设备需要校准。",
+      "gold_match": false,
+      "category": "topical_but_unrelated",
+      "notes": "位置异常主题相近但不同主体与事件",
+      "frozen": true
+    },
+    {
+      "case_id": "F05",
+      "earlier_text": "文件被人篡改，签名遭到替换。",
+      "later_text": "他修改了文件格式，把字体换成宋体。",
+      "gold_match": false,
+      "category": "lexical_overlap_false",
+      "notes": "修改文件的字面重合，非篡改事实",
+      "frozen": true
+    },
+    {
+      "case_id": "F06",
+      "earlier_text": "这份报告的来源不明，无法核验。",
+      "later_text": "他从书架上找到一本来源不明的旧小说。",
+      "gold_match": false,
+      "category": "same_concept_different_event",
+      "notes": "来源不明但对象与情节无关",
+      "frozen": true
+    },
+    {
+      "case_id": "F07",
+      "earlier_text": "监控记录的时间被人为调整。",
+      "later_text": "钟表每天慢七分钟，没人知道原因。",
+      "gold_match": true,
+      "category": "cross_expression_true",
+      "notes": "两个不同表述仍指向时间线可能被干预",
+      "frozen": true
+    },
+    {
+      "case_id": "F08",
+      "earlier_text": "门禁记录显示刷卡者不是本人。",
+      "later_text": "演员不是本人出演，替身完成了动作戏。",
+      "gold_match": false,
+      "category": "lexical_overlap_false",
+      "notes": "不是本人字面相同，语义无关",
+      "frozen": true
+    },
+    {
+      "case_id": "F09",
+      "earlier_text": "仓库档案被删除，交接页缺失。",
+      "later_text": "他删除了手机里的旧照片，腾出存储空间。",
+      "gold_match": false,
+      "category": "lexical_overlap_false",
+      "notes": "删除动作相同但对象/事实不同",
+      "frozen": true
+    },
+    {
+      "case_id": "F10",
+      "earlier_text": "定位漂移导致车辆位置异常。",
+      "later_text": "地图坐标不符，因为地图底图版本过期。",
+      "gold_match": false,
+      "category": "same_concept_different_event",
+      "notes": "同属位置异常但原因不同且无铺垫关系",
+      "frozen": true
+    },
+    {
+      "case_id": "F11",
+      "earlier_text": "文件来源不明，调查员无法确认。",
+      "later_text": "邮件实际来源是外包公司的服务器。",
+      "gold_match": false,
+      "category": "forced_reveal_without_setup",
+      "notes": "后文来源揭示，前文仅泛称另一无关文件",
+      "frozen": true
+    },
+    {
+      "case_id": "F12",
+      "earlier_text": "值班员在桌上喝完一杯茶。",
+      "later_text": "监控时间其实被人为修改过。",
+      "gold_match": false,
+      "category": "forced_reveal_without_setup",
+      "notes": "前文无时间线索，后文强行解释",
+      "frozen": true
+    }
+  ],
+  "challenge_cases": []
+}

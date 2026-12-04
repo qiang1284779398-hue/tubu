@@ -60,8 +60,8 @@ class StateChangeCounterevidenceTests(unittest.TestCase):
         data = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(len(data["frozen_cases"]), 8)
         self.assertEqual(len(data["challenge_cases"]), 4)
-        self.assertEqual(metrics(evaluate(data["frozen_cases"]))["accuracy"], 1.0)
-        self.assertEqual(metrics(evaluate(data["challenge_cases"]))["accuracy"], 1.0)
+        self.assertEqual(metrics(evaluate(data["frozen_cases"]))["accuracy"], 1.0, msg=str(evaluate(data["frozen_cases"])))
+        self.assertEqual(metrics(evaluate(data["challenge_cases"]))["accuracy"], 1.0, msg=str(evaluate(data["challenge_cases"])))
 
 
 if __name__ == "__main__":

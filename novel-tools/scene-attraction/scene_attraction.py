@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.9.1: conservative, evidence-first scene attraction audit."""
+"""SAE v1.9.2: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from collections import Counter
@@ -481,6 +481,73 @@ def shared_anchor_spans(left_text, right_text, min_span=4):
     return [item[3] for item in selected]
 
 
+INFORMATION_PROGRESSION_CUES = re.compile(
+    r"(?:进一步|随后|继而|顺着.{0,8}(?:追查|追踪|查找)|追溯|溯源|源头|"
+    r"实施者|操作者|更换.{0,8}的人|修改.{0,8}的人|由.{1,12}(?:实施|操作|伪造|更换|修改)|"
+    r"是谁|幕后|寄件人|使用了.{0,12}(?:工牌|工具|账号|设备))"
+)
+
+
+def information_progression_candidates(chapter_scenes, min_gap=2, max_gap=5,
+                                       min_chars=260):
+    """Identify cautious same-fact follow-ups that add a new causal/source layer.
+
+    This is not general narrative understanding. It requires the same information
+    dimension, at least two independent shared text spans, an explicit progression
+    cue in the later scene, and at least one new long lexical anchor.
+    """
+    found = []
+    for i, left in enumerate(chapter_scenes):
+        if left.get("characters", 0) < min_chars:
+            continue
+        left_entries = [x for x in left.get("state_delta_fingerprint", {}).get("entries", [])
+                        if x.get("dimension") == "information"]
+        if not left_entries:
+            continue
+        for j in range(i + min_gap, min(len(chapter_scenes), i + max_gap + 1)):
+            right = chapter_scenes[j]
+            if right.get("characters", 0) < min_chars:
+                continue
+            right_entries = [x for x in right.get("state_delta_fingerprint", {}).get("entries", [])
+                             if x.get("dimension") == "information"]
+            right_text = right.get("_body_for_compare", right.get("excerpt", ""))
+            cue = INFORMATION_PROGRESSION_CUES.search(right_text)
+            if not cue:
+                continue
+            best = None
+            for a in left_entries:
+                for b in right_entries:
+                    shared = shared_anchor_spans(a.get("quote", ""), b.get("quote", ""))
+                    if len(shared) < 2:
+                        continue
+                    left_terms = change_anchor_terms(a.get("quote", ""))
+                    right_terms = change_anchor_terms(b.get("quote", ""))
+                    new_terms = sorted(x for x in right_terms - left_terms if len(x) >= 4)
+                    if not new_terms:
+                        continue
+                    score = (len(shared), sum(map(len, shared)), len(new_terms))
+                    if best is None or score > best[0]:
+                        best = (score, a, b, shared, new_terms)
+            if best is None:
+                continue
+            _, a, b, shared, new_terms = best
+            found.append({
+                "left": left["scene_id"], "right": right["scene_id"],
+                "intervening_scenes": j - i - 1,
+                "progression_cue": cue.group(0),
+                "shared_anchors": shared[:8],
+                "new_later_anchors": new_terms[:8],
+                "status": "REVIEW",
+                "flag": "POSSIBLE_INFORMATION_PROGRESSION_NOT_REPEAT",
+                "interpretation": "same_information_thread_with_new_causal_or_source_detail_candidate",
+                "evidence": {
+                    "left_change_quote": a.get("quote", ""),
+                    "right_change_quote": b.get("quote", "")
+                }
+            })
+    return found
+
+
 def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
                                   min_chars=260, dimension_threshold=0.8):
     """Compare state increments within one chapter using independent shared spans."""
@@ -510,6 +577,17 @@ def state_delta_repeat_candidates(chapter_scenes, min_gap=2, max_gap=5,
                     # from one person/place phrase do not count as separate evidence.
                     if len(shared) < 2:
                         continue
+                    # A later scene may continue the same investigation by adding
+                    # the cause/source/actor of an earlier fact. Keep it out of the
+                    # repeat bucket when explicit progression and new detail agree.
+                    if a["dimension"] == "information":
+                        left_terms = change_anchor_terms(a.get("quote", ""))
+                        right_terms = change_anchor_terms(b.get("quote", ""))
+                        later_text = right.get("_body_for_compare", right.get("excerpt", ""))
+                        has_progression = bool(INFORMATION_PROGRESSION_CUES.search(later_text))
+                        adds_new_detail = any(len(x) >= 4 for x in right_terms - left_terms)
+                        if has_progression and adds_new_detail:
+                            continue
                     score = (len(shared), sum(map(len, shared)))
                     if best is None or score > best[0]:
                         best = (score, a, b, shared)
@@ -763,6 +841,15 @@ def audit_text(text):
             if later["status"] == "PASS":
                 later["status"] = "REVIEW"
     # Experimental narrow transition-class screen; kept separate from lexical matches.
+    information_progression_warnings = []
+    for chapter_scenes in by_chapter.values():
+        progression_inputs = [
+            {**scene, "_body_for_compare": scene.get("_body_for_compare", scene.get("excerpt", ""))}
+            for scene in chapter_scenes
+        ]
+        information_progression_warnings.extend(
+            information_progression_candidates(progression_inputs)
+        )
     normalized_state_delta_repeat_warnings = []
     for chapter_scenes in by_chapter.values():
         normalized_inputs = [
@@ -809,11 +896,13 @@ def audit_text(text):
                    "exact_duplicates":len(exact_duplicates),
                    "same_role_runs":len(role_runs),
                    "state_delta_repeat_warnings":len(state_delta_repeat_warnings),
-                   "normalized_state_delta_repeat_warnings":len(normalized_state_delta_repeat_warnings)},
+                   "normalized_state_delta_repeat_warnings":len(normalized_state_delta_repeat_warnings),
+                   "information_progression_candidates":len(information_progression_warnings)},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
         "normalized_state_delta_repeat_warnings":normalized_state_delta_repeat_warnings,
+        "information_progression_candidates":information_progression_warnings,
         "exact_duplicates":exact_duplicates,"same_role_runs":role_runs,
         "limitations":["词典命中只是候选信号，不代表真正产生文学效果。",
                        "场景角色和推进弧线由词项位置推测，不是语义理解。",
@@ -875,6 +964,16 @@ def markdown_report(report):
             lines.append("  - 左侧变化：" + item["evidence"]["left_change_quote"].replace("\n", " "))
             lines.append("  - 右侧变化：" + item["evidence"]["right_change_quote"].replace("\n", " "))
         lines.append("")
+    if report.get("information_progression_candidates"):
+        lines += ["## 信息递进候选（不计入重复警告，仅供复核）", ""]
+        for item in report["information_progression_candidates"]:
+            lines.append(
+                f"- {item['left']} → {item['right']}；递进线索={item['progression_cue']}；"
+                f"共享锚点={ '、'.join(item['shared_anchors']) }；新增细节={ '、'.join(item['new_later_anchors']) }"
+            )
+            lines.append("  - 前场信息：" + item["evidence"]["left_change_quote"].replace("\\n", " "))
+            lines.append("  - 后场信息：" + item["evidence"]["right_change_quote"].replace("\\n", " "))
+        lines.append("")
     if report.get("normalized_state_delta_repeat_warnings"):
         lines += ["## 状态变化类型归一化重复候选（实验性，仅供复核）", ""]
         for item in report["normalized_state_delta_repeat_warnings"]:
@@ -895,7 +994,7 @@ def markdown_report(report):
     return "\n".join(lines)
 
 def main():
-    ap = argparse.ArgumentParser(description="SAE v1.9.0 场景引力正文审计（可选增强）")
+    ap = argparse.ArgumentParser(description="SAE v1.9.2 场景引力正文审计（可选增强）")
     ap.add_argument("novel", help="小说 TXT 文件")
     ap.add_argument("--user-dict", help="可选：项目专有名词词典（jieba词典格式）")
     ap.add_argument("--json-out", default="sae-report.json")

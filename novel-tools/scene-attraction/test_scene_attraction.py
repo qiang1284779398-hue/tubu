@@ -533,7 +533,7 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertGreaterEqual(report["summary"]["information_reinterpretation_candidates"], 1)
         self.assertTrue(report["information_reinterpretation_candidates"])
     def test_main_report_includes_cross_paragraph_identity_audit(self):
-        report = audit_text("周师傅走进仓库。\\n\\n他关上门。")
+        report = audit_text("周师傅走进仓库。\n\n他关上门。")
         self.assertIn("cross_paragraph_identity_audit", report)
         self.assertEqual(report["cross_paragraph_identity_audit"]["boundary_count"], 1)
         self.assertEqual(

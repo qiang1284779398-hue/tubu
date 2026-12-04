@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from contextual_identity import classify_context_relation, event_signature, resolve_local_pronoun_antecedent
+from contextual_identity import (classify_context_relation, event_signature, resolve_local_pronoun_antecedent, audit_cross_paragraph_identity_stability)
 from calibrate_contextual import load_corpus, run_group
 from calibrate_pronouns import load_cases, score
 from calibrate_event_roles import load_cases as load_role_cases, evaluate as evaluate_roles, metrics as role_metrics
@@ -125,6 +125,45 @@ class ContextualIdentityTests(unittest.TestCase):
         self.assertEqual(len(cases["challenge_cases"]), 10)
         report = score(cases["frozen_cases"])
         self.assertEqual(report["count"], 20)
+
+    def test_cross_paragraph_same_surface_is_only_lexical_evidence(self):
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n周师傅检查门锁。")
+        self.assertEqual(r["boundaries"][0]["status"], "SAME_SURFACE_REAPPEARS")
+        self.assertFalse(r["boundaries"][0]["auto_merged"])
+
+    def test_cross_paragraph_explicit_alias_is_reported(self):
+        r = audit_cross_paragraph_identity_stability("周师傅（又称老周）走进仓库。\\n老周检查门锁。")
+        self.assertEqual(r["boundaries"][0]["status"], "EXPLICIT_ALIAS_LINK_CANDIDATE")
+        self.assertEqual(len(r["boundaries"][0]["explicit_alias_links"]), 1)
+
+    def test_cross_paragraph_name_variant_without_alias_stays_unresolved(self):
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n老周检查门锁。")
+        self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_NAME_VARIANT")
+
+    def test_cross_paragraph_competing_characters_do_not_resolve_pronoun(self):
+        r = audit_cross_paragraph_identity_stability("周师傅和王主任在门口。\\n他刷卡进入。")
+        self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_COMPETING_CHARACTERS")
+
+    def test_cross_paragraph_single_candidate_pronoun_stays_unresolved(self):
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n他关上门。")
+        self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN")
+
+    def test_cross_paragraph_pov_switch_blocks_carryover(self):
+        r = audit_cross_paragraph_identity_stability("周师傅走进仓库。\\n视角转到王主任这边，他打开文件。")
+        self.assertEqual(r["boundaries"][0]["status"], "UNRESOLVED_POV_BOUNDARY")
+
+    def test_cross_paragraph_audit_handles_no_identity_evidence(self):
+        r = audit_cross_paragraph_identity_stability("灯亮了。\\n门又关上。")
+        self.assertEqual(r["boundaries"][0]["status"], "NO_CROSS_PARAGRAPH_IDENTITY_EVIDENCE")
+
+    def test_cross_paragraph_calibration_corpus(self):
+        from calibrate_cross_paragraph import evaluate, metrics
+        import json
+        with open("cross_paragraph_calibration_cases.json", encoding="utf-8") as handle:
+            corpus = json.load(handle)
+        self.assertEqual(len(corpus["frozen_cases"]), 8)
+        self.assertEqual(len(corpus["challenge_cases"]), 4)
+        self.assertGreaterEqual(metrics(evaluate(corpus["frozen_cases"]))["accuracy"], 0.90)
 
     def test_corpus_shape_and_metrics(self):
         corpus = load_corpus("contextual_calibration_cases.json")

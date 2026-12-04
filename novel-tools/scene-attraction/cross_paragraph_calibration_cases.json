@@ -1,0 +1,68 @@
+{
+  "version": "1.25.0",
+  "description": "Synthetic regression corpus for conservative cross-paragraph identity continuity; not a real-novel accuracy estimate.",
+  "frozen_cases": [
+    {
+      "case_id": "CP01",
+      "text": "周师傅走进仓库。\n周师傅检查门锁。",
+      "gold": "SAME_SURFACE_REAPPEARS"
+    },
+    {
+      "case_id": "CP02",
+      "text": "周师傅（又称老周）走进仓库。\n老周检查门锁。",
+      "gold": "EXPLICIT_ALIAS_LINK_CANDIDATE"
+    },
+    {
+      "case_id": "CP03",
+      "text": "周师傅走进仓库。\n老王检查门锁。",
+      "gold": "UNRESOLVED_NAME_VARIANT"
+    },
+    {
+      "case_id": "CP04",
+      "text": "周师傅和王主任在门口。\n他刷卡进入。",
+      "gold": "UNRESOLVED_COMPETING_CHARACTERS"
+    },
+    {
+      "case_id": "CP05",
+      "text": "周师傅走进仓库。\n他关上门。",
+      "gold": "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN"
+    },
+    {
+      "case_id": "CP06",
+      "text": "周师傅走进仓库。\n视角转到王主任这边，他打开文件。",
+      "gold": "UNRESOLVED_POV_BOUNDARY"
+    },
+    {
+      "case_id": "CP07",
+      "text": "灯亮了。\n门又关上。",
+      "gold": "NO_CROSS_PARAGRAPH_IDENTITY_EVIDENCE"
+    },
+    {
+      "case_id": "CP08",
+      "text": "周师傅走进仓库。\n周师傅看见王主任，他没有说话。",
+      "gold": "UNRESOLVED_COMPETING_CHARACTERS"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "CPC01",
+      "text": "周师傅走进仓库。\n老周检查门锁。",
+      "gold": "UNRESOLVED_NAME_VARIANT"
+    },
+    {
+      "case_id": "CPC02",
+      "text": "周师傅（又称老周）走进仓库。\n老周和王主任都在场。",
+      "gold": "EXPLICIT_ALIAS_LINK_CANDIDATE"
+    },
+    {
+      "case_id": "CPC03",
+      "text": "周师傅走进仓库。\n周师傅视角切换，王主任打开文件。",
+      "gold": "UNRESOLVED_POV_BOUNDARY"
+    },
+    {
+      "case_id": "CPC04",
+      "text": "周师傅走进仓库。\n\n他随后离开。",
+      "gold": "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN"
+    }
+  ]
+}

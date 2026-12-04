@@ -48,7 +48,7 @@ python scene_attraction.py 小说正文.txt --json-out report.json --md-out repo
 python -m unittest -v
 ```
 
-## 状态增量校准基准（v1.9.1）
+## 状态增量校准基准（v1.9.3）
 
 运行带人工标签的种子语料：
 

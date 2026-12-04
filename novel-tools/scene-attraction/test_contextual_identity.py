@@ -100,6 +100,18 @@ class ContextualIdentityTests(unittest.TestCase):
             "周师傅把文件递给王主任，", "他随后签字。")
         self.assertEqual(r["status"], "UNRESOLVED_ROLE_CONFLICT")
 
+    def test_role_cue_from_earlier_clause_does_not_leak(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅作为交付者把卡交给王主任。", "他随后签字。")
+        self.assertEqual(r["status"], "UNRESOLVED_ROLE_CONFLICT")
+        self.assertIsNone(r["pronoun_role_cue"])
+
+    def test_bare_role_word_is_not_a_pronoun_role_cue(self):
+        r = resolve_local_pronoun_antecedent(
+            "周师傅把卡交给王主任。", "接收者已经到场，他随后签字。")
+        self.assertEqual(r["status"], "UNRESOLVED_ROLE_CONFLICT")
+        self.assertIsNone(r["pronoun_role_cue"])
+
     def test_event_role_calibration_corpus(self):
         corpus = load_role_cases("event_role_calibration_cases.json")
         self.assertEqual(len(corpus["frozen_cases"]), 8)

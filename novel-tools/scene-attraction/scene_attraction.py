@@ -21,7 +21,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.9.1"
+VERSION = "1.9.2"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -178,10 +178,14 @@ def state_change_evidence(paras):
         for i, paragraph in enumerate(paras):
             match = pattern.search(paragraph)
             if match:
-                # Do not count intention, fear, negation, or hypothetical mention
-                # as an accomplished state transition.
+                # First retain the close-prefix guard, then apply the same
+                # clause/adversative assertion guard used by normalized classes.
+                # This catches long-distance conditionals and reported rumours
+                # without letting an unasserted clause suppress a later fact.
                 prefix = paragraph[max(0, match.start() - 6):match.start()]
                 if re.search(r"(?:想|希望|打算|准备|试图|担心|害怕|避免|是否|可能|如何|怎样|未能|没有|并未)$", prefix):
+                    continue
+                if not _transition_match_is_asserted(paragraph, match, dimension):
                     continue
                 hits.append({"paragraph":i + 1, "trigger":match.group(0), "quote":paragraph[:220]})
                 if len(hits) >= 3:

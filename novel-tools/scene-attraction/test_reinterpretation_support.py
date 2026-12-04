@@ -3,6 +3,7 @@ import unittest
 
 from information_atoms import information_reinterpretation_support, information_semantic_reinterpretation_candidates
 from scene_attraction import audit_text, markdown_report
+from semantic_support import semantic_pair_match
 
 
 def scene(scene_id, body):
@@ -263,6 +264,30 @@ class ReinterpretationSupportTests(unittest.TestCase):
         self.assertIn("information_semantic_reinterpretation_candidates", report["summary"])
         self.assertGreaterEqual(report["summary"]["information_semantic_reinterpretation_candidates"], 0)
         self.assertIn("跨表达语义关联", markdown_report(report))
+
+
+    def test_local_embedding_backend_can_match_cross_expression_sentences(self):
+        class FakeEncoder:
+            def encode(self, texts, normalize_embeddings=True):
+                return [[1.0, 0.0] for _ in texts]
+        result = semantic_pair_match(
+            "旧钟表每天慢七分钟", "监控系统的时间被人为调整",
+            encoder=FakeEncoder(), threshold=0.58
+        )
+        self.assertTrue(result["matched"])
+        self.assertEqual(result["backend"], "sentence_transformers_local")
+        self.assertEqual(result["similarity"], 1.0)
+
+    def test_local_embedding_threshold_rejects_unrelated_sentences(self):
+        class FakeEncoder:
+            def encode(self, texts, normalize_embeddings=True):
+                return [[1.0, 0.0], [0.0, 1.0]]
+        result = semantic_pair_match(
+            "旧钟表每天慢七分钟", "院子里的桂花开了",
+            encoder=FakeEncoder(), threshold=0.58
+        )
+        self.assertFalse(result["matched"])
+        self.assertEqual(result["similarity"], 0.0)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,13 @@
-## v1.20.0 上下文关系证据门\n\n- 跨表达语义候选不再只凭两个句子的概念桥接通过：还要在前后场景上下文中找到相同的显式指代锚点（如书名/档案名、引号标记的名称、编号/设备号/账号、可选 jieba 专名）。\n- 新增 `extract_referent_anchors()` 与 `contextual_relation_support()`；结果记录前后锚点、共享锚点、基础语义匹配和关系状态。\n- 状态区分：`SHARED_REFERENT_AND_CLUE_TYPE`、`NO_SHARED_EXPLICIT_REFERENT`、`NO_COMPATIBLE_CLUE_TYPE`。缺少共享锚点时是证据不足，不等于证明两句无关。\n- `information_semantic_reinterpretation_candidates()` 现要求概念类型匹配 + 场景上下文共享显式指代，才生成 REVIEW 候选；报告附带上下文关系证据。\n- 该门会降低无共同指代的误报，但也会漏掉未重复点名、靠代词或隐含指代连接的真实线索；它不证明因果、真相或伏笔兑现。\n- 新增测试覆盖：共享编号/档案名可通过、同主题不同档案不通过、缺少显式指代保持未决。\n\n## v1.19.0 跨表达语义关联校准
+## v1.20.0 上下文关系证据门
+
+- 跨表达语义候选不再只凭两个句子的概念桥接通过：还要在前后场景上下文中找到相同的显式指代锚点（如书名/档案名、引号标记的名称、编号/设备号/账号、可选 jieba 专名）。
+- 新增 `extract_referent_anchors()` 与 `contextual_relation_support()`；结果记录前后锚点、共享锚点、基础语义匹配和关系状态。
+- 状态区分：`SHARED_REFERENT_AND_CLUE_TYPE`、`NO_SHARED_EXPLICIT_REFERENT`、`NO_COMPATIBLE_CLUE_TYPE`。缺少共享锚点时是证据不足，不等于证明两句无关。
+- `information_semantic_reinterpretation_candidates()` 现要求概念类型匹配 + 场景上下文共享显式指代，才生成 REVIEW 候选；报告附带上下文关系证据。
+- 该门会降低无共同指代的误报，但也会漏掉未重复点名、靠代词或隐含指代连接的真实线索；它不证明因果、真相或伏笔兑现。
+- 新增测试覆盖：共享编号/档案名可通过、同主题不同档案不通过、缺少显式指代保持未决。
+
+## v1.19.0 跨表达语义关联校准
 
 - 新增 `semantic_calibration_cases.json`：冻结集与独立挑战集，包含跨表达真关联、同主题不同事件、词面误报和无前文铺垫的强行解释。
 - 新增 `calibrate_semantic.py`：调用生产语义匹配器逐对评估，输出 TP/FP/FN/TN、precision、recall、specificity、F1、类别分项、后端、匹配依据、共享概念和原句。

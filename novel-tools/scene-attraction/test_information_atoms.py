@@ -87,6 +87,38 @@ class InformationAtomTests(unittest.TestCase):
             for a in atoms
         ))
 
+
+    def test_cause_relation_is_classified_as_new_cause_candidate(self):
+        rows = information_atom_coverage([scene("A", "调查员查明事故因为制动系统失灵。")])
+        cause = next(x for x in rows if x["relation"] == "cause")
+        self.assertEqual(cause["information_value_type"], "new_cause_candidate")
+
+    def test_actor_and_identity_relations_are_new_identity_candidates(self):
+        rows = information_atom_coverage([scene("A", "门锁更换由周某实施。调查员确认门禁卡对应林岚。")])
+        types = {x["relation"]: x["information_value_type"] for x in rows}
+        self.assertEqual(types.get("actor"), "new_identity_candidate")
+        self.assertEqual(types.get("identity"), "new_identity_candidate")
+
+    def test_explicit_scope_expansion_is_classified_separately(self):
+        rows = information_atom_coverage([scene("A", "调查员查明维修记录来自全市各区档案室。")])
+        source = next(x for x in rows if x["relation"] == "source")
+        self.assertEqual(source["information_value_type"], "scope_expansion_candidate")
+
+    def test_unmatched_subject_is_only_a_new_object_candidate(self):
+        rows = information_atom_coverage([scene("A", "调查员查明货运清单来自地下档案柜。")])
+        source = next(x for x in rows if x["relation"] == "source")
+        self.assertEqual(source["information_value_type"], "new_attribute_candidate")
+        self.assertEqual(source["value_type_basis"], "explicit_attribute_relation")
+
+    def test_unknown_relation_does_not_promote_new_noun_to_high_value(self):
+        atom = {"subject_span": "陌生物件", "relation": "other",
+                "value_span": "蓝色", "quote": "陌生物件呈现蓝色"}
+        from information_atoms import information_value_type
+        self.assertEqual(
+            information_value_type(atom, []),
+            ("new_object_candidate", "no_lexical_subject_match_in_prior_atoms")
+        )
+
     def test_short_scenes_are_ignored(self):
         left = scene("CH001_SC001", "调查员查明维修记录来自旧档案室。")
         right = scene("CH001_SC003", "调查组证实维修记录来自地下档案柜。")

@@ -384,7 +384,7 @@ SAE_SEMANTIC_THRESHOLD=0.62
 
 ## v1.25.0 跨段落身份稳定性审计（保守候选）
 
-- 新增 `audit_cross_paragraph_identity_stability()`，检查相邻自然段的人名表面形式、显式别名、代词和明确视角切换提示。
+- 新增 `audit_cross_paragraph_identity_stability()`，检查相邻自然段（按换行分段）的人名表面形式、显式别名、代词和明确视角切换提示。
 - 同一称谓在相邻段重复，只报告 `SAME_SURFACE_REAPPEARS`，不自动合并人物身份。
 - 只有原文存在明确别名声明（如“周师傅（又称老周）”）才报告 `EXPLICIT_ALIAS_LINK_CANDIDATE`；没有声明的“周师傅/老周”保持 `UNRESOLVED_NAME_VARIANT`。
 - 跨段代词不自动消解；存在多个角色时标记竞争人物，出现明确视角切换提示时标记视角边界。

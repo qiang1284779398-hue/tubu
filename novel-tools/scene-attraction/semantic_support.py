@@ -188,3 +188,70 @@ def semantic_pair_match(earlier_text, later_text, encoder=None, threshold=None):
 def split_evidence_sentences(text, max_sentences=60):
     chunks = [part.strip() for part in re.split(r"(?<=[。！？!?；;])|[\r\n]+", str(text or ""))]
     return [part for part in chunks if len(part) >= 5][:max_sentences]
+
+
+_REFERENT_STOP = {
+    "调查员", "调查组", "调查人员", "警方", "审计组", "记录", "日志", "档案",
+    "文件", "报告", "监控", "系统", "人员", "本人", "对方", "现场", "设备",
+    "公司", "部门", "服务器", "账号", "身份", "来源", "时间", "位置",
+}
+
+
+def extract_referent_anchors(text):
+    """Extract explicit, auditable referents; never infer a shared entity from topic words."""
+    text = str(text or "")
+    anchors = set()
+    patterns = (
+        r"《([^》]{2,24})》",
+        r"[「『“\"']([^」』”\"']{2,24})[」』”\"']",
+        r"(?:编号|档案号|设备号|账号|代号)\s*(?:为|是|[:：])\s*([A-Za-z0-9_-]{2,24})",
+        r"\b[A-Z]{1,5}-\d{1,8}\b",
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, text):
+            value = match.group(1) if match.lastindex else match.group(0)
+            value = value.strip()
+            if value and value not in _REFERENT_STOP:
+                anchors.add(value)
+    # Optional named-entity hints; only exact repeated proper names are accepted.
+    try:
+        if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
+            import jieba.posseg as pseg
+            for word, flag in pseg.cut(text):
+                if flag in {"nr", "ns", "nt", "nz"} and len(word) >= 2:
+                    if word not in _REFERENT_STOP:
+                        anchors.add(word)
+    except ImportError:
+        pass
+    return sorted(anchors)
+
+
+def contextual_relation_support(earlier_context, later_context,
+                                earlier_quote, later_quote):
+    """Require a repeated explicit referent plus a compatible semantic clue type.
+
+    This is a conservative link-evidence gate. It does not establish causality,
+    truth, or literary payoff. Missing referents remain unresolved, not negative.
+    """
+    base = semantic_pair_match(earlier_quote, later_quote)
+    earlier_refs = set(extract_referent_anchors(earlier_context))
+    later_refs = set(extract_referent_anchors(later_context))
+    shared = sorted(earlier_refs & later_refs)
+    if not base.get("matched"):
+        status = "NO_COMPATIBLE_CLUE_TYPE"
+        matched = False
+    elif not shared:
+        status = "NO_SHARED_EXPLICIT_REFERENT"
+        matched = False
+    else:
+        status = "SHARED_REFERENT_AND_CLUE_TYPE"
+        matched = True
+    return {
+        "matched": matched,
+        "status": status,
+        "shared_referents": shared,
+        "earlier_referents": sorted(earlier_refs),
+        "later_referents": sorted(later_refs),
+        "base_match": base,
+        "interpretation": "contextual_link_candidate_not_causal_or_truth_proof",
+    }

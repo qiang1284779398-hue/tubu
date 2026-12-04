@@ -690,7 +690,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-"state_change_dimensions":sorted(state_changes), "state_change_counterevidence":counterevidence,
+        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),

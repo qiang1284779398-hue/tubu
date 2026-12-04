@@ -74,7 +74,7 @@ class ContextualIdentityTests(unittest.TestCase):
     def test_relation_uses_unique_pronoun_candidate(self):
         r = classify_context_relation("周师傅在门口刷卡进入。", "他随后刷卡进入仓库。")
         self.assertEqual(r["relation"], "same_entity")
-        self.assertEqual(r["decision_reason"], "pronoun_has_unique_local_explicit_antecedent")
+        self.assertEqual(r["decision_reason"], "pronoun_has_supported_local_antecedent")
 
 
     def test_transfer_recipient_role_resolves_only_with_explicit_cue(self):

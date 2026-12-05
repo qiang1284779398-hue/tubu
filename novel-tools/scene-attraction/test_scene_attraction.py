@@ -497,6 +497,17 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertEqual(found[0]["matched_transition_classes"][0]["class"],
                          "financial_record_discrepancy")
 
+
+    def test_summary_exposes_conditional_prohibition_exception_counters(self):
+        text = (
+            "第一章\n\n除非对方先泄密，否则绝不公开K-7789名单。\n\n"
+            "对方先泄密了。\n\n我公开K-7789名单。"
+        )
+        summary = audit_text(text)["summary"]
+        self.assertEqual(summary["conditional_prohibition_rules"], 1)
+        self.assertEqual(summary["prohibition_exceptions_applied"], 1)
+        self.assertGreaterEqual(summary["exception_condition_met_evidence"], 1)
+
     def test_audit_reports_normalized_state_delta_separately(self):
         first = "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。" + ("他反复核对账目记录，确认审批流程存在问题。") * 20
         middle = "保安在大厅巡逻，检查门锁和照明设备。" * 12
@@ -544,7 +555,7 @@ class SceneAttractionTests(unittest.TestCase):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.33.1")
+        self.assertEqual(report["version"], "1.34.0")
 
 
     def test_state_change_effectiveness_is_exposed_in_scene_and_summary(self):

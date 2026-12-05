@@ -113,7 +113,7 @@ TEMPORAL_SCOPE_RE = re.compile(
 
 
 ABSOLUTE_DATE_RE = re.compile(
-    r"(?P<year>\\d{4})[-年](?P<month>\\d{1,2})[-月](?P<day>\\d{1,2})日?"
+    r"(?P<year>\d{4})[-年](?P<month>\d{1,2})[-月](?P<day>\d{1,2})日?"
 )
 
 

@@ -392,6 +392,121 @@ class SceneProhibitionTests(unittest.TestCase):
 
 
 
+    def test_relative_tomorrow_before_deadline_uses_prior_scene_calendar_anchor(self):
+        row = self._audit([
+            "除非对方明天前先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "2026年12月5日，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["temporal_scope_validation"], "TEMPORAL_SCOPE_VALID")
+        self.assertEqual(evidence["temporal_scope_detail"]["deadline"], "2026-12-06")
+        self.assertEqual(evidence["calendar_anchor"], "2026-12-05")
+
+    def test_relative_tomorrow_event_date_can_be_derived_from_anchor(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026-12-05。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["temporal_scope_detail"]["operator"], "ON")
+        self.assertEqual(evidence["temporal_scope_detail"]["evidence_dates"], ["2026-12-06"])
+
+    def test_relative_deadline_does_not_include_tomorrow_itself(self):
+        row = self._audit([
+            "除非对方明天前先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "2026年12月6日，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_three_days_after_handles_leap_day_and_month_boundary(self):
+        row = self._audit([
+            "除非对方三天后先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2024年2月27日。",
+            "三天后，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["temporal_scope_detail"]["deadline"], "2024-03-01")
+        self.assertEqual(evidence["temporal_scope_detail"]["evidence_dates"], ["2024-03-01"])
+
+    def test_relative_date_can_cross_year_boundary(self):
+        row = self._audit([
+            "除非对方三天后先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2024年12月29日。",
+            "三天后，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(
+            row["exception_condition_timeline"][0]["temporal_scope_detail"]["deadline"],
+            "2025-01-01",
+        )
+
+    def test_conflicting_prior_calendar_anchors_remain_unresolved(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "当前日期是2026年12月7日。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_calendar_anchor_after_condition_evidence_is_not_used_retroactively(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "明天，对方先泄密K-7789名单。",
+            "今天是2026年12月5日。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_invalid_calendar_anchor_is_ignored(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年2月30日。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_relative_date_cannot_borrow_calendar_anchor_from_another_scene(self):
+        report = audit_text(
+            "第一章\\n\\n"
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。\\n\\n"
+            "我公开K-7789名单。\\n\\n***\\n\\n"
+            "今天是2026年12月5日。\\n\\n"
+            "明天，对方先泄密K-7789名单。"
+        )
+        first_scene = report["scenes"][0]
+        self.assertEqual(
+            first_scene["prohibition_violation"]["prohibitions"][0]["status"],
+            "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE",
+        )
+
+    def test_weekday_and_month_end_scopes_remain_unresolved(self):
+        for scope in ("下周五前", "月底前"):
+            row = self._audit([
+                f"除非对方在{scope}先泄密K-7789名单，否则绝不公开K-7789名单。",
+                "今天是2026年12月5日。",
+                "2026年12月5日，对方先泄密K-7789名单。",
+                "我公开K-7789名单。",
+            ])["prohibitions"][0]
+            self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
     def test_summary_counts_multi_condition_exception_logic(self):
         text = (
             "第一章\n\n"

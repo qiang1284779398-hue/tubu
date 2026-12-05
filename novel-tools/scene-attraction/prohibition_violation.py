@@ -6,7 +6,7 @@ Later matching actions are reported as candidates only. Missing evidence never
 proves compliance, and actor identity / motive are not inferred.
 """
 import re
-from datetime import date
+from datetime import date, timedelta
 from state_object_binding import binding_compatibility
 
 ACTION_PATTERNS = {
@@ -103,7 +103,9 @@ CONDITION_NEGATION_RE = re.compile(r"(?:并未|没有|没|未曾|不曾|从未|�
 CONDITION_ACTOR_STOP = {"如果", "假如", "倘若", "除非", "只有", "否则", "那么", "而且", "因为", "所以"}
 CONDITION_CONNECTOR_RE = re.compile(r"并且|而且|或者|且|或")
 TEMPORAL_SCOPE_RE = re.compile(
-    r"今天|明天|后天|今晚|明早|本周|这周|下周|本月|月底|"
+    r"(?:大后天|后天|明天|今天|今日|昨天|前天)(?:之前|前|当天|以内)?|"
+    r"\d{1,3}天(?:后|内)(?:之前|前|当天|以内)?|"
+    r"今晚|明早|本周|这周|下周|本月|月底|"
     r"周[一二三四五六日天](?:前|之前|当天|以内)?|"
     r"\d{4}[-年]\d{1,2}[-月]\d{1,2}日?(?:前|之前|当天|以内)?|"
     r"\d{1,2}月\d{1,2}[日号](?:前|之前|当天|以内)?|"
@@ -111,10 +113,20 @@ TEMPORAL_SCOPE_RE = re.compile(
 )
 
 
-
 ABSOLUTE_DATE_RE = re.compile(
     r"(?P<year>\d{4})[-年](?P<month>\d{1,2})[-月](?P<day>\d{1,2})日?"
 )
+RELATIVE_SCOPE_RE = re.compile(
+    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|\d{1,3}天后|\d{1,3}天内)"
+    r"(?P<modifier>之前|前|当天|以内)?"
+)
+RELATIVE_EVENT_DATE_RE = re.compile(
+    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|\d{1,3}天后)(?!前|之|当|以)"
+)
+CALENDAR_ANCHOR_PREFIX_RE = re.compile(
+    r"(?:今天|今日|当前日期|日期|当前时间|时间|现在)\s*(?:是|为|[:：])?\s*$"
+)
+CALENDAR_ANCHOR_SUFFIX_RE = re.compile(r"^\s*(?:是|为)?\s*(?:今天|今日)")
 
 
 def _absolute_date_mentions(text):
@@ -128,47 +140,218 @@ def _absolute_date_mentions(text):
     return found
 
 
-def _validate_temporal_scope(condition_text, evidence_clause):
+def _calendar_anchor_mentions(text):
+    """Find dates explicitly labelled as the scene's current calendar date."""
+    value = str(text or "")
+    found = []
+    for match in ABSOLUTE_DATE_RE.finditer(value):
+        prefix = value[max(0, match.start() - 20):match.start()]
+        suffix = value[match.end():match.end() + 12]
+        if not (
+            CALENDAR_ANCHOR_PREFIX_RE.search(prefix)
+            or CALENDAR_ANCHOR_SUFFIX_RE.match(suffix)
+        ):
+            continue
+        try:
+            calendar_date = date(
+                int(match.group("year")),
+                int(match.group("month")),
+                int(match.group("day")),
+            )
+        except ValueError:
+            continue
+        found.append((calendar_date, match.start(), match.end()))
+    return found
+
+
+def _calendar_anchor_before(ordered, before_index):
+    """Use only explicit same-scene calendar anchors in earlier clauses."""
+    anchors = []
+    for paragraph, clause_index, clause in ordered[:before_index]:
+        for value, start, end in _calendar_anchor_mentions(clause):
+            anchors.append({
+                "date": value,
+                "paragraph": paragraph,
+                "clause": clause_index,
+                "quote": clause[:160],
+                "position": start,
+            })
+    distinct_dates = {item["date"] for item in anchors}
+    if not anchors:
+        return {"status": "MISSING", "reason": "no_prior_explicit_scene_calendar_anchor"}
+    if len(distinct_dates) != 1:
+        return {
+            "status": "CONFLICT",
+            "reason": "multiple_distinct_prior_calendar_anchors",
+            "dates": sorted(value.isoformat() for value in distinct_dates),
+        }
+    latest = anchors[-1]
+    return {
+        "status": "RESOLVED",
+        "date": latest["date"],
+        "date_iso": latest["date"].isoformat(),
+        "source_paragraph": latest["paragraph"],
+        "source_clause": latest["clause"],
+        "source_quote": latest["quote"],
+    }
+
+
+def _relative_offset(base):
+    offsets = {
+        "今天": 0, "今日": 0,
+        "明天": 1, "后天": 2, "大后天": 3,
+        "昨天": -1, "前天": -2,
+    }
+    if base in offsets:
+        return offsets[base]
+    if base.endswith("天后") or base.endswith("天内"):
+        return int(base[:-2])
+    return None
+
+
+def _relative_event_dates(text, calendar_anchor):
+    matches = list(RELATIVE_EVENT_DATE_RE.finditer(str(text or "")))
+    if not matches:
+        return [], None
+    if not calendar_anchor or calendar_anchor.get("status") != "RESOLVED":
+        return [], "relative_event_date_requires_prior_calendar_anchor"
+    dates = []
+    for match in matches:
+        offset = _relative_offset(match.group("base"))
+        if offset is None:
+            return [], "unsupported_relative_event_date"
+        dates.append(calendar_anchor["date"] + timedelta(days=offset))
+    if len(set(dates)) != 1:
+        return [], "multiple_relative_event_dates_in_evidence"
+    return dates, None
+
+
+def _relative_scope_deadline(scope_text, calendar_anchor):
+    match = RELATIVE_SCOPE_RE.fullmatch(scope_text or "")
+    if not match:
+        return None, None, "unsupported_relative_scope"
+    base = match.group("base")
+    modifier = match.group("modifier") or ""
+    offset = _relative_offset(base)
+    if offset is None:
+        return None, None, "unsupported_relative_scope"
+    deadline = calendar_anchor["date"] + timedelta(days=offset)
+    if base.endswith("天内"):
+        if modifier:
+            return None, None, "ambiguous_relative_range_modifier"
+        return deadline, "BETWEEN_ANCHOR_AND_DEADLINE", None
+    if modifier in {"前", "之前"}:
+        operator = "BEFORE"
+    elif modifier == "以内":
+        operator = "ON_OR_BEFORE"
+    else:
+        operator = "ON"
+    return deadline, operator, None
+
+
+def _event_dates_for_scope(evidence_clause, calendar_anchor):
+    absolute = _absolute_date_mentions(evidence_clause)
+    relative, relative_error = _relative_event_dates(evidence_clause, calendar_anchor)
+    if relative_error:
+        if not absolute:
+            return [], relative_error
+        return [], "mixed_or_unanchored_event_date_references"
+    dates = [item[0] for item in absolute] + relative
+    if not dates:
+        return [], "evidence_has_no_resolvable_event_date"
+    if len(set(dates)) != 1:
+        return [], "multiple_distinct_event_dates_in_evidence"
+    return [dates[0]], None
+
+
+def _validate_temporal_scope(condition_text, evidence_clause, calendar_anchor=None):
     scope_match = TEMPORAL_SCOPE_RE.search(condition_text or "")
     if not scope_match:
         return "NO_TEMPORAL_SCOPE", None
-    anchor = scope_match.group(0)
-    date_match = ABSOLUTE_DATE_RE.search(anchor)
-    if not date_match:
-        return "TEMPORAL_SCOPE_UNRESOLVED", {
-            "scope_text": anchor,
-            "reason": "relative_time_requires_scene_calendar_anchor",
-        }
-    try:
-        deadline = date(int(date_match.group("year")), int(date_match.group("month")), int(date_match.group("day")))
-    except ValueError:
-        return "TEMPORAL_SCOPE_UNRESOLVED", {
-            "scope_text": anchor,
-            "reason": "invalid_calendar_date",
-        }
-    event_dates = _absolute_date_mentions(evidence_clause)
-    if not event_dates:
-        return "TEMPORAL_SCOPE_UNRESOLVED", {
-            "scope_text": anchor,
-            "deadline": deadline.isoformat(),
-            "reason": "evidence_has_no_explicit_absolute_date",
-        }
-    dates = [item[0] for item in event_dates]
-    if "当天" in anchor:
-        valid, operator = any(value == deadline for value in dates), "ON"
-    elif "以内" in anchor:
-        valid, operator = any(value <= deadline for value in dates), "ON_OR_BEFORE"
+    scope_text = scope_match.group(0)
+    date_match = ABSOLUTE_DATE_RE.search(scope_text)
+
+    if date_match:
+        try:
+            deadline = date(
+                int(date_match.group("year")),
+                int(date_match.group("month")),
+                int(date_match.group("day")),
+            )
+        except ValueError:
+            return "TEMPORAL_SCOPE_UNRESOLVED", {
+                "scope_text": scope_text,
+                "reason": "invalid_calendar_date",
+            }
+        event_dates, event_error = _event_dates_for_scope(evidence_clause, calendar_anchor)
+        if event_error:
+            return "TEMPORAL_SCOPE_UNRESOLVED", {
+                "scope_text": scope_text,
+                "deadline": deadline.isoformat(),
+                "reason": event_error,
+            }
+        if "当天" in scope_text:
+            operator = "ON"
+        elif "以内" in scope_text:
+            operator = "ON_OR_BEFORE"
+        else:
+            operator = "BEFORE"
     else:
-        valid, operator = any(value < deadline for value in dates), "BEFORE"
+        if not calendar_anchor or calendar_anchor.get("status") != "RESOLVED":
+            reason = (
+                calendar_anchor.get("reason")
+                if calendar_anchor else "no_prior_explicit_scene_calendar_anchor"
+            )
+            if calendar_anchor and calendar_anchor.get("status") == "CONFLICT":
+                reason = "multiple_distinct_prior_calendar_anchors"
+            return "TEMPORAL_SCOPE_UNRESOLVED", {
+                "scope_text": scope_text,
+                "reason": reason or "relative_time_requires_scene_calendar_anchor",
+                "calendar_anchor_status": calendar_anchor.get("status") if calendar_anchor else "MISSING",
+                "calendar_anchor_dates": calendar_anchor.get("dates", []) if calendar_anchor else [],
+            }
+        deadline, operator, scope_error = _relative_scope_deadline(scope_text, calendar_anchor)
+        if scope_error:
+            return "TEMPORAL_SCOPE_UNRESOLVED", {
+                "scope_text": scope_text,
+                "calendar_anchor": calendar_anchor.get("date_iso"),
+                "reason": scope_error,
+            }
+        event_dates, event_error = _event_dates_for_scope(evidence_clause, calendar_anchor)
+        if event_error:
+            return "TEMPORAL_SCOPE_UNRESOLVED", {
+                "scope_text": scope_text,
+                "deadline": deadline.isoformat(),
+                "calendar_anchor": calendar_anchor.get("date_iso"),
+                "reason": event_error,
+            }
+
+    event_date = event_dates[0]
+    if operator == "ON":
+        valid = event_date == deadline
+    elif operator == "ON_OR_BEFORE":
+        valid = event_date <= deadline
+    elif operator == "BETWEEN_ANCHOR_AND_DEADLINE":
+        valid = calendar_anchor["date"] <= event_date <= deadline
+    else:
+        valid = event_date < deadline
+    detail = {
+        "scope_text": scope_text,
+        "deadline": deadline.isoformat(),
+        "operator": operator,
+        "evidence_dates": [event_date.isoformat()],
+        "validation": "calendar_date_comparison",
+    }
+    if calendar_anchor and calendar_anchor.get("status") == "RESOLVED":
+        detail["calendar_anchor"] = calendar_anchor.get("date_iso")
+        detail["calendar_anchor_source"] = {
+            "paragraph": calendar_anchor.get("source_paragraph"),
+            "clause": calendar_anchor.get("source_clause"),
+            "quote": calendar_anchor.get("source_quote"),
+        }
     return (
         "TEMPORAL_SCOPE_VALID" if valid else "TEMPORAL_SCOPE_OUTSIDE",
-        {
-            "scope_text": anchor,
-            "deadline": deadline.isoformat(),
-            "operator": operator,
-            "evidence_dates": sorted({value.isoformat() for value in dates}),
-            "validation": "explicit_calendar_date_comparison",
-        },
+        detail,
     )
 
 
@@ -320,7 +503,7 @@ def _is_prohibition_clause(clause, action_match):
     return None
 
 
-def _condition_evidence(condition, clause):
+def _condition_evidence(condition, clause, calendar_anchor=None):
     """Return same-actor, same-action, same-explicit-scope truth evidence."""
     if not condition or condition.get("parse_status") != "PARSED":
         return None
@@ -350,7 +533,7 @@ def _condition_evidence(condition, clause):
         if match[0] - (actor_position + len(actor)) > 28:
             continue
         temporal_status, temporal_detail = _validate_temporal_scope(
-            condition.get("text", ""), clause
+            condition.get("text", ""), clause, calendar_anchor
         )
         if temporal_status in {"TEMPORAL_SCOPE_UNRESOLVED", "TEMPORAL_SCOPE_OUTSIDE"}:
             continue
@@ -387,6 +570,11 @@ def _condition_evidence(condition, clause):
             "temporal_scope_anchors": required_times,
             "temporal_scope_validation": temporal_status,
             "temporal_scope_detail": temporal_detail,
+            "calendar_anchor": (
+                calendar_anchor.get("date_iso")
+                if calendar_anchor and calendar_anchor.get("status") == "RESOLVED"
+                else None
+            ),
             "quote": clause[:220],
             "position": match[0],
         }
@@ -504,9 +692,14 @@ def audit_scene_prohibitions(paragraphs):
             condition_timeline = []
             if exception_condition:
                 conditions = exception_condition.get("conditions") or []
-                for later_paragraph, later_clause_index, later_clause in ordered[origin_pos + 1:]:
+                for later_order_index, (later_paragraph, later_clause_index, later_clause) in enumerate(
+                    ordered[origin_pos + 1:], start=origin_pos + 1
+                ):
+                    calendar_anchor = _calendar_anchor_before(ordered, later_order_index)
                     for condition_index, condition_atom in enumerate(conditions):
-                        condition_event = _condition_evidence(condition_atom, later_clause)
+                        condition_event = _condition_evidence(
+                            condition_atom, later_clause, calendar_anchor
+                        )
                         if condition_event:
                             condition_timeline.append({
                                 "paragraph": later_paragraph,
@@ -617,7 +810,8 @@ def audit_scene_prohibitions(paragraphs):
             "flat homogeneous AND/OR conditions only; mixed operators, nested logic, and ambiguous grouping remain unresolved",
             "each condition atom requires a local same-surface actor/action link; no alias or pronoun resolution",
             "an explicitly named condition object must match the same exact identifier/amount/quoted-object keys in evidence",
-            "explicit lexical target anchors and literal time-scope anchors must reappear in condition evidence; literal time matching does not calculate real dates",
+            "explicit object anchors must match; absolute dates are compared on the calendar, while relative day scopes require one prior same-scene explicit calendar anchor",
+            "weekday and month-end expressions remain unresolved; a later or conflicting calendar anchor is never borrowed backward",
             "condition scope is not broadened to another actor, object, or time window; unparsed scope stays unresolved",
             "target matching uses exact keys or local lexical object tokens, not entity resolution",
             "actor identity and intent are not resolved",

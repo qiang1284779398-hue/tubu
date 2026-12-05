@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.38.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.39.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
@@ -29,7 +29,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.38.0"
+VERSION = "1.39.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -931,6 +931,16 @@ def audit_text(text):
     cross_paragraph_identity = audit_cross_paragraph_identity_stability(text)
     identity_attribute_conflicts = audit_identity_attribute_conflicts(text)
     cross_paragraph_status_counts = Counter(x["status"] for x in cross_paragraph_identity["boundaries"])
+    all_calendar_anchors = [
+        item for scene in all_scenes
+        for item in scene["prohibition_violation"].get("calendar_anchor_timeline", [])
+    ]
+    all_temporal_checks = [
+        item
+        for scene in all_scenes
+        for rule in scene["prohibition_violation"].get("prohibitions", [])
+        for item in rule.get("temporal_checks", [])
+    ]
     return {
         "engine":"SAE","version":VERSION,"mode":"heuristic_screening_not_literary_scoring",
         "analysis_backend":backend_info(),
@@ -964,7 +974,14 @@ def audit_text(text):
                    "state_change_effectiveness_rows":sum(x["state_change_effectiveness"]["candidate_count"] for x in all_scenes),
                    "state_change_effectiveness_unverified":sum(row["status"] == "CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
                    "state_change_effectiveness_reversed":sum(row["status"] == "REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
-                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]), "resource_realization_claims":sum(x["resource_realization"]["candidate_count"] for x in all_scenes), "resource_realization_success_candidates":sum(row["status"] == "OBSERVABLE_SUCCESS_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_blocked_candidates":sum(row["status"] == "OPERATION_BLOCKED_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_unverified":sum(row["status"] == "CLAIM_WITHOUT_OPERATIONAL_TRACE" for x in all_scenes for row in x["resource_realization"]["claims"]), "scene_commitments":sum(x["commitment_fulfillment"]["candidate_count"] for x in all_scenes), "commitment_fulfillment_event_candidates":sum(row["status"] == "FULFILLMENT_EVENT_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_explicit_breach_candidates":sum(row["status"] == "EXPLICIT_BREACH_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_without_later_evidence":sum(row["status"] == "COMMITMENT_WITHOUT_LATER_EVIDENCE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "scene_prohibitions":sum(x["prohibition_violation"]["candidate_count"] for x in all_scenes), "prohibition_violation_events":sum(row["status"] == "PROHIBITION_VIOLATION_EVENT_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_coerced_events":sum(row["status"] == "PROHIBITION_ACT_COERCED_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_unverified":sum(row["status"] == "PROHIBITION_WITHOUT_LATER_EVIDENCE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_rules":sum(row.get("exception_condition") is not None for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_multi_condition_rules":sum((row.get("exception_condition") or {}).get("condition_count", 0) > 1 for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_and_rules":sum((row.get("exception_condition") or {}).get("operator") == "AND" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_or_rules":sum((row.get("exception_condition") or {}).get("operator") == "OR" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_exceptions_applied":sum(row["status"] == "EXCEPTION_APPLIES_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_unresolved":sum(row["status"] == "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "exception_condition_met_evidence":sum(event["status"] == "EXCEPTION_CONDITION_MET_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"] for event in row.get("exception_condition_timeline", [])), "exception_condition_not_met_evidence":sum(event["status"] == "EXCEPTION_CONDITION_NOT_MET_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"] for event in row.get("exception_condition_timeline", []))},
+                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]), "resource_realization_claims":sum(x["resource_realization"]["candidate_count"] for x in all_scenes), "resource_realization_success_candidates":sum(row["status"] == "OBSERVABLE_SUCCESS_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_blocked_candidates":sum(row["status"] == "OPERATION_BLOCKED_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_unverified":sum(row["status"] == "CLAIM_WITHOUT_OPERATIONAL_TRACE" for x in all_scenes for row in x["resource_realization"]["claims"]), "scene_commitments":sum(x["commitment_fulfillment"]["candidate_count"] for x in all_scenes), "commitment_fulfillment_event_candidates":sum(row["status"] == "FULFILLMENT_EVENT_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_explicit_breach_candidates":sum(row["status"] == "EXPLICIT_BREACH_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_without_later_evidence":sum(row["status"] == "COMMITMENT_WITHOUT_LATER_EVIDENCE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "calendar_anchor_declarations":len(all_calendar_anchors),
+                    "calendar_anchor_conflicts":sum(item["state_after_declaration"] == "CONFLICT" for item in all_calendar_anchors),
+                    "calendar_anchor_invalid":sum(item["state_after_declaration"] == "INVALID" for item in all_calendar_anchors),
+                    "calendar_anchor_corrections":sum(item["is_correction"] for item in all_calendar_anchors),
+                    "temporal_scope_checks":len(all_temporal_checks),
+                    "temporal_scope_unresolved":sum(item["temporal_status"] == "TEMPORAL_SCOPE_UNRESOLVED" for item in all_temporal_checks),
+                    "temporal_scope_outside":sum(item["temporal_status"] == "TEMPORAL_SCOPE_OUTSIDE" for item in all_temporal_checks),
+                    "scene_prohibitions":sum(x["prohibition_violation"]["candidate_count"] for x in all_scenes), "prohibition_violation_events":sum(row["status"] == "PROHIBITION_VIOLATION_EVENT_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_coerced_events":sum(row["status"] == "PROHIBITION_ACT_COERCED_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_unverified":sum(row["status"] == "PROHIBITION_WITHOUT_LATER_EVIDENCE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_rules":sum(row.get("exception_condition") is not None for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_multi_condition_rules":sum((row.get("exception_condition") or {}).get("condition_count", 0) > 1 for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_and_rules":sum((row.get("exception_condition") or {}).get("operator") == "AND" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_or_rules":sum((row.get("exception_condition") or {}).get("operator") == "OR" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "prohibition_exceptions_applied":sum(row["status"] == "EXCEPTION_APPLIES_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "conditional_prohibition_unresolved":sum(row["status"] == "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"]), "exception_condition_met_evidence":sum(event["status"] == "EXCEPTION_CONDITION_MET_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"] for event in row.get("exception_condition_timeline", [])), "exception_condition_not_met_evidence":sum(event["status"] == "EXCEPTION_CONDITION_NOT_MET_CANDIDATE" for x in all_scenes for row in x["prohibition_violation"]["prohibitions"] for event in row.get("exception_condition_timeline", []))},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -1010,6 +1027,7 @@ def markdown_report(report):
         f"- 场景内承诺候选：{s.get('scene_commitments',0)}；履行事件候选：{s.get('commitment_fulfillment_event_candidates',0)}；明确违约候选：{s.get('commitment_explicit_breach_candidates',0)}；没有后续证据（未核验）：{s.get('commitment_without_later_evidence',0)}",
         f"- 场景内禁止行为候选：{s.get('scene_prohibitions',0)}；违反行为候选：{s.get('prohibition_violation_events',0)}；被迫行为候选：{s.get('prohibition_coerced_events',0)}；没有后续证据（未核验）：{s.get('prohibition_unverified',0)}",
         f"- 条件例外规则：{s.get('conditional_prohibition_rules',0)}；例外已满足候选：{s.get('prohibition_exceptions_applied',0)}；条件未决行动：{s.get('conditional_prohibition_unresolved',0)}；条件成立/不成立证据：{s.get('exception_condition_met_evidence',0)}/{s.get('exception_condition_not_met_evidence',0)}", "",
+        f"- 日期锚点：{s.get('calendar_anchor_declarations',0)} 项；冲突声明：{s.get('calendar_anchor_conflicts',0)}；无效声明：{s.get('calendar_anchor_invalid',0)}；更正：{s.get('calendar_anchor_corrections',0)}；时间核验：{s.get('temporal_scope_checks',0)} 项（未决={s.get('temporal_scope_unresolved',0)}，超界={s.get('temporal_scope_outside',0)})", "",
         "> 跨表达语义关联需概念类型与上下文显式指代共同支持；未检出不等于线索不存在。", "",
         "> 本报告是正文结构筛查，不是文学评分。", ""
     ]
@@ -1028,6 +1046,51 @@ def markdown_report(report):
             f"- 风险：{', '.join(x['flags']) or '无'}", "",
             "**正文摘录**", "", x["excerpt"].replace("\n"," "), ""
         ]
+        prohibition_audit = x.get("prohibition_violation", {})
+        anchor_timeline = prohibition_audit.get("calendar_anchor_timeline", [])
+        if anchor_timeline:
+            lines += ["**日期锚点时间线（仅按正文显式声明）**", ""]
+            for anchor in anchor_timeline:
+                date_label = anchor.get("declared_date") or "无效日期"
+                effective = anchor.get("effective_date") or "未解析"
+                correction_label = "；明确更正" if anchor.get("is_correction") else ""
+                conflict_label = (
+                    "；冲突日期=" + "、".join(anchor.get("conflicting_dates", []))
+                    if anchor.get("conflicting_dates") else ""
+                )
+                reason_label = "；原因=" + anchor["reason"] if anchor.get("reason") else ""
+                lines.append(
+                    f"- 顺序 {anchor['event_order']}；第 {anchor['paragraph']} 段/分句 {anchor['clause']}；"
+                    f"声明={date_label}；声明后状态={anchor['state_after_declaration']}；"
+                    f"当前有效日期={effective}{correction_label}{conflict_label}{reason_label}；"
+                    f"原文：「{anchor['quote']}」"
+                )
+                correction = anchor.get("correction_record")
+                if correction:
+                    superseded = "、".join(
+                        item.get("date_iso") or "无效日期"
+                        for item in correction.get("superseded", [])
+                    ) or "无"
+                    lines.append(
+                        f"  - 更正记录：替换此前日期={superseded}；新日期="
+                        f"{correction.get('replacement_date') or '无效日期'}"
+                    )
+            lines.append("")
+        for prohibition in prohibition_audit.get("prohibitions", []):
+            for check in prohibition.get("temporal_checks", []):
+                detail = check.get("temporal_scope_detail") or {}
+                reason = check.get("reason") or "无"
+                anchor_status = check.get("calendar_anchor_status") or "MISSING"
+                anchor_date = check.get("calendar_anchor_date") or "未解析"
+                lines.append(
+                    f"- 日期条件核验（禁令第 {prohibition['prohibition_paragraph']} 段；"
+                    f"证据第 {check['paragraph']} 段/分句 {check['clause']}）："
+                    f"{check['temporal_status']}；范围={check.get('scope_text') or '无'}；"
+                    f"锚点状态={anchor_status}；锚点日期={anchor_date}；原因={reason}；"
+                    f"事件日期={ '、'.join(detail.get('evidence_dates', [])) or '未识别' }；"
+                    f"原文：「{check['quote']}」"
+                )
+            lines.append("")
         for claim in x.get("resource_realization", {}).get("claims", []):
             lines.append(f"- 资源/权限宣称（第 {claim['claim_paragraph']} 段）：{claim['status']}；原文：「{claim['claim_quote']}」")
             operational = claim.get("operational_evidence")

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 import unittest
-from scene_attraction import audit_text, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint, state_delta_classes, normalized_state_delta_repeat_candidates, information_progression_candidates
+from scene_attraction import audit_text, markdown_report, split_chapters, split_scenes, split_scenes_detailed, tokenize, overlap_metrics, backend_info, nonadjacent_repeat_candidates, state_delta_repeat_candidates, state_delta_fingerprint, state_delta_classes, normalized_state_delta_repeat_candidates, information_progression_candidates
 
 class SceneAttractionTests(unittest.TestCase):
     def test_chapter_split(self):
@@ -551,11 +551,38 @@ class SceneAttractionTests(unittest.TestCase):
             report["cross_paragraph_identity_audit"]["boundaries"][0]["status"],
             "UNRESOLVED_CROSS_PARAGRAPH_PRONOUN")
 
+    def test_calendar_anchor_timeline_is_exported_to_json_and_markdown(self):
+        text = (
+            "第一章\n\n"
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。\n\n"
+            "今天是2026年12月5日。\n\n"
+            "当前日期是2026年12月7日。\n\n"
+            "更正：今天是2026年12月6日。\n\n"
+            "明天，对方先泄密K-7789名单。\n\n"
+            "我公开K-7789名单。"
+        )
+        report = audit_text(text)
+        scene = report["scenes"][0]
+        audit = scene["prohibition_violation"]
+        timeline = audit["calendar_anchor_timeline"]
+        self.assertEqual(len(timeline), 3)
+        self.assertEqual(
+            [item["state_after_declaration"] for item in timeline],
+            ["RESOLVED", "CONFLICT", "RESOLVED"],
+        )
+        self.assertEqual(report["summary"]["calendar_anchor_declarations"], 3)
+        self.assertEqual(report["summary"]["calendar_anchor_conflicts"], 1)
+        self.assertEqual(report["summary"]["calendar_anchor_corrections"], 1)
+        markdown = markdown_report(report)
+        self.assertIn("日期锚点时间线", markdown)
+        self.assertIn("更正记录", markdown)
+        self.assertIn("日期条件核验", markdown)
+
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.38.0")
+        self.assertEqual(report["version"], "1.39.0")
 
 
     def test_state_change_effectiveness_is_exposed_in_scene_and_summary(self):

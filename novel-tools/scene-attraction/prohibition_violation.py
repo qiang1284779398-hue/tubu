@@ -626,6 +626,81 @@ def _is_prohibition_clause(clause, action_match):
     return None
 
 
+def _condition_temporal_audit(condition, clause, calendar_anchor=None):
+    """Expose date checks, including unresolved/outside results, without changing logic."""
+    if not condition or condition.get("parse_status") != "PARSED":
+        return None
+    if not TEMPORAL_SCOPE_RE.search(condition.get("text", "")):
+        return None
+    actor = condition.get("actor_anchor")
+    if not actor or REPORTED_RE.search(clause) or HYPOTHETICAL_RE.search(clause):
+        return None
+    actor_positions = [
+        match.start() for match in re.finditer(re.escape(actor), clause)
+    ]
+    if not actor_positions:
+        return None
+    source_keys = condition.get("binding_keys") or {}
+    required_tokens = set(condition.get("target_tokens") or [])
+    for match in _action_matches(clause):
+        if match[1] != condition.get("action_class"):
+            continue
+        preceding_actors = [position for position in actor_positions if position < match[0]]
+        if not preceding_actors:
+            continue
+        actor_position = preceding_actors[-1]
+        if match[0] - (actor_position + len(actor)) > 28:
+            continue
+        if source_keys:
+            binding = binding_compatibility(
+                condition.get("binding_text", condition.get("text", "")), clause
+            )
+            if not binding.get("compatible", False):
+                continue
+            observed_keys = binding.get("right_binding_keys", {})
+            if any(
+                set(values) != set(observed_keys.get(kind, []))
+                for kind, values in source_keys.items()
+            ):
+                continue
+        elif required_tokens:
+            observed_tokens, _ = _target_signature(clause, match, match[1])
+            if not (required_tokens & set(observed_tokens)):
+                continue
+        temporal_status, temporal_detail = _validate_temporal_scope(
+            condition.get("text", ""), clause, calendar_anchor
+        )
+        if temporal_status == "NO_TEMPORAL_SCOPE":
+            return None
+        return {
+            "temporal_status": temporal_status,
+            "scope_text": (temporal_detail or {}).get("scope_text"),
+            "reason": (temporal_detail or {}).get("reason"),
+            "actor_anchor": actor,
+            "action_class": match[1],
+            "trigger": match[2],
+            "position": match.start(),
+            "temporal_scope_detail": temporal_detail,
+            "calendar_anchor_status": (
+                calendar_anchor.get("status") if calendar_anchor else "MISSING"
+            ),
+            "calendar_anchor_date": (
+                calendar_anchor.get("date_iso")
+                if calendar_anchor and calendar_anchor.get("status") == "RESOLVED"
+                else None
+            ),
+            "calendar_anchor_dates": (
+                calendar_anchor.get("dates", []) if calendar_anchor else []
+            ),
+            "calendar_anchor_reason": (
+                calendar_anchor.get("reason") if calendar_anchor else
+                "no_prior_explicit_scene_calendar_anchor"
+            ),
+            "quote": clause[:220],
+        }
+    return None
+
+
 def _condition_evidence(condition, clause, calendar_anchor=None):
     """Return same-actor, same-action, same-explicit-scope truth evidence."""
     if not condition or condition.get("parse_status") != "PARSED":
@@ -786,6 +861,42 @@ def _same_target(origin_clause, origin_match, later_clause, later_match):
     return False, [], original_binding, "target_unresolved"
 
 
+def _calendar_anchor_timeline(ordered):
+    """Return chronological date-anchor declarations and the state after each one."""
+    timeline = []
+    for order_index, (paragraph, clause_index, clause) in enumerate(ordered):
+        for claim in _calendar_anchor_claims(clause):
+            prefix = ordered[:order_index] + [
+                (paragraph, clause_index, clause[:claim["end"]])
+            ]
+            snapshot = _calendar_anchor_before(prefix, len(prefix))
+            correction_history = snapshot.get("correction_history", [])
+            timeline.append({
+                "event_order": len(timeline) + 1,
+                "paragraph": paragraph,
+                "clause": clause_index,
+                "position": claim["position"],
+                "declared_date": (
+                    claim["date"].isoformat() if claim["date"] else None
+                ),
+                "declaration_validity": (
+                    "VALID" if claim["date"] is not None else "INVALID"
+                ),
+                "is_correction": bool(claim["correction"]),
+                "state_after_declaration": snapshot.get("status"),
+                "effective_date": snapshot.get("date_iso"),
+                "conflicting_dates": snapshot.get("dates", []),
+                "reason": snapshot.get("reason"),
+                "correction_record": (
+                    correction_history[-1]
+                    if claim["correction"] and correction_history
+                    else None
+                ),
+                "quote": clause[:220],
+            })
+    return timeline
+
+
 def audit_scene_prohibitions(paragraphs):
     """Return same-scene prohibition, multi-condition exception, and act candidates."""
     paragraphs = [str(value) for value in paragraphs]
@@ -795,6 +906,7 @@ def audit_scene_prohibitions(paragraphs):
             ordered.append((paragraph_index + 1, clause_index + 1, clause))
 
     rows = []
+    calendar_timeline = _calendar_anchor_timeline(ordered)
     for origin_pos, (origin_paragraph, origin_clause_index, origin_clause) in enumerate(ordered):
         origin_matches = _action_matches(origin_clause)
         for origin_match in origin_matches:
@@ -813,6 +925,7 @@ def audit_scene_prohibitions(paragraphs):
                 target_status = "PROHIBITION_REGISTERED"
 
             condition_timeline = []
+            temporal_checks = []
             if exception_condition:
                 conditions = exception_condition.get("conditions") or []
                 for later_order_index, (later_paragraph, later_clause_index, later_clause) in enumerate(
@@ -820,6 +933,16 @@ def audit_scene_prohibitions(paragraphs):
                 ):
                     calendar_anchor = _calendar_anchor_before(ordered, later_order_index)
                     for condition_index, condition_atom in enumerate(conditions):
+                        temporal_audit = _condition_temporal_audit(
+                            condition_atom, later_clause, calendar_anchor
+                        )
+                        if temporal_audit:
+                            temporal_checks.append({
+                                "paragraph": later_paragraph,
+                                "clause": later_clause_index,
+                                "condition_index": condition_index,
+                                **temporal_audit,
+                            })
                         condition_event = _condition_evidence(
                             condition_atom, later_clause, calendar_anchor
                         )
@@ -908,6 +1031,7 @@ def audit_scene_prohibitions(paragraphs):
                 "target_tokens": sorted(origin_targets)[:8],
                 "exception_condition": exception_condition,
                 "exception_condition_timeline": condition_timeline,
+                "temporal_checks": temporal_checks,
                 "status": row_status,
                 "later_evidence": action_events,
                 "latest_evidence": latest,
@@ -921,10 +1045,22 @@ def audit_scene_prohibitions(paragraphs):
     counts = {}
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
+    anchor_status_counts = {}
+    for item in calendar_timeline:
+        status = item["state_after_declaration"]
+        anchor_status_counts[status] = anchor_status_counts.get(status, 0) + 1
+    temporal_status_counts = {}
+    for row in rows:
+        for item in row.get("temporal_checks", []):
+            status = item["temporal_status"]
+            temporal_status_counts[status] = temporal_status_counts.get(status, 0) + 1
     return {
         "scope": "single_scene_only",
         "candidate_count": len(rows),
         "status_counts": counts,
+        "calendar_anchor_timeline": calendar_timeline,
+        "calendar_anchor_status_counts": anchor_status_counts,
+        "temporal_check_status_counts": temporal_status_counts,
         "prohibitions": rows,
         "policy": "explicit_prohibition_plus_same_scene_target_actor_and_ordered_flat_AND_OR_exception_evidence",
         "limitations": [
@@ -935,6 +1071,7 @@ def audit_scene_prohibitions(paragraphs):
             "an explicitly named condition object must match the same exact identifier/amount/quoted-object keys in evidence",
             "explicit object anchors must match; absolute dates are compared on the calendar, while relative day scopes require one prior same-scene explicit calendar anchor",
             "weekday and month-end expressions remain unresolved; conflicting anchors stay unresolved unless a nearby explicit correction supersedes them, and invalid anchors block stale-date fallback",
+            "date-anchor declarations and failed temporal checks are exposed in the report; evidence positions are scene-local paragraph/clause/character offsets",
             "condition scope is not broadened to another actor, object, or time window; unparsed scope stays unresolved",
             "target matching uses exact keys or local lexical object tokens, not entity resolution",
             "actor identity and intent are not resolved",

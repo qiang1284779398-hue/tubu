@@ -581,6 +581,45 @@ class SceneProhibitionTests(unittest.TestCase):
         evidence = row["exception_condition_timeline"][0]
         self.assertEqual(evidence["temporal_scope_detail"]["calendar_anchor"], "2026-12-05")
 
+    def test_temporal_audit_exposes_conflicting_anchor_diagnostic(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "当前日期是2026年12月7日。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["exception_condition_timeline"], [])
+        self.assertEqual(len(row["temporal_checks"]), 1)
+        check = row["temporal_checks"][0]
+        self.assertEqual(check["temporal_status"], "TEMPORAL_SCOPE_UNRESOLVED")
+        self.assertEqual(check["calendar_anchor_status"], "CONFLICT")
+        self.assertEqual(check["calendar_anchor_dates"], ["2026-12-05", "2026-12-07"])
+
+    def test_temporal_audit_exposes_invalid_anchor_without_old_date_fallback(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "更正：今天是2026年2月30日。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        check = row["temporal_checks"][0]
+        self.assertEqual(check["calendar_anchor_status"], "INVALID")
+        self.assertIsNone(check["calendar_anchor_date"])
+        self.assertEqual(check["reason"], "invalid_prior_explicit_calendar_anchor")
+
+    def test_temporal_audit_keeps_anchor_date_at_event_time(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "明天，对方先泄密K-7789名单。",
+            "更正：今天是2026年12月6日。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["temporal_checks"][0]["calendar_anchor_date"], "2026-12-05")
+        self.assertEqual(row["temporal_checks"][0]["paragraph"], 3)
+
     def test_weekday_and_month_end_scopes_remain_unresolved(self):
         for scope in ("下周五前", "月底前"):
             row = self._audit([

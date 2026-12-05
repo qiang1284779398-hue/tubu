@@ -255,5 +255,119 @@ class SceneProhibitionTests(unittest.TestCase):
                          "PROHIBITION_VIOLATION_EVENT_CANDIDATE")
 
 
+    def test_and_exception_requires_every_condition_to_be_met_first(self):
+        row = self._audit([
+            "除非对方先泄密且甲方先交付，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "甲方先交付了。",
+            "随后我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["exception_condition"]["operator"], "AND")
+        self.assertEqual(row["exception_condition"]["condition_count"], 2)
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(
+            row["latest_evidence"]["exception_condition_state_before_act"],
+            "EXCEPTION_CONDITION_MET_CANDIDATE",
+        )
+
+    def test_and_exception_does_not_apply_when_only_one_condition_is_met(self):
+        row = self._audit([
+            "除非对方先泄密且甲方先交付，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_and_exception_stays_inactive_when_one_condition_is_explicitly_false(self):
+        row = self._audit([
+            "除非对方先泄密且甲方先交付，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "甲方并未交付。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "PROHIBITION_VIOLATION_EVENT_CANDIDATE")
+        self.assertEqual(row["latest_evidence"]["exception_condition_state_before_act"],
+                         "EXCEPTION_CONDITION_NOT_MET_CANDIDATE")
+
+    def test_or_exception_applies_when_one_branch_is_met(self):
+        row = self._audit([
+            "除非对方先泄密或甲方先交付，否则绝不公开K-7789名单。",
+            "甲方先交付了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["exception_condition"]["operator"], "OR")
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+
+    def test_or_exception_stays_inactive_only_when_every_branch_is_false(self):
+        row = self._audit([
+            "除非对方先泄密或甲方先交付，否则绝不公开K-7789名单。",
+            "对方并未泄密。",
+            "甲方并未交付。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "PROHIBITION_VIOLATION_EVENT_CANDIDATE")
+
+    def test_mixed_and_or_expression_is_not_guessed(self):
+        row = self._audit([
+            "除非对方先泄密且甲方先交付或乙方先付款，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "甲方先交付了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["exception_condition"]["parse_status"], "CONDITION_UNRESOLVED")
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_condition_object_identifier_must_match_exactly(self):
+        row = self._audit([
+            "除非对方先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "对方先泄密B-9912名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_condition_object_identifier_match_can_activate_exception(self):
+        row = self._audit([
+            "除非对方先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"][0]["binding_keys"]["identifier"],
+                         ["k-7789"])
+
+    def test_temporal_scope_anchor_must_reappear_in_condition_evidence(self):
+        row = self._audit([
+            "除非对方在周五前先泄密，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_temporal_scope_anchor_is_kept_with_matching_literal_evidence(self):
+        row = self._audit([
+            "除非对方在周五前先泄密，否则绝不公开K-7789名单。",
+            "对方周五前先泄密了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"][0]["temporal_scope_anchors"], ["周五前"])
+
+
+
+    def test_summary_counts_multi_condition_exception_logic(self):
+        text = (
+            "第一章\n\n"
+            "除非对方先泄密且甲方先交付，否则绝不公开K-7789名单。\n\n"
+            "对方先泄密了。\n\n甲方先交付了。\n\n我公开K-7789名单。"
+        )
+        summary = audit_text(text)["summary"]
+        self.assertEqual(summary["conditional_prohibition_multi_condition_rules"], 1)
+        self.assertEqual(summary["conditional_prohibition_and_rules"], 1)
+        self.assertEqual(summary["conditional_prohibition_or_rules"], 0)
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -210,15 +210,17 @@ def _extract_condition_atom(condition_text, condition_index):
     if not actor and prefix in {"我", "你", "他", "她"}:
         actor = prefix
 
+    binding_text = TEMPORAL_SCOPE_RE.sub("", condition_text)
     target_tokens, _ = _target_signature(
-        condition_text, condition_action, condition_action[1]
+        binding_text, condition_action, condition_action[1]
     )
-    binding_keys = binding_compatibility(condition_text, condition_text).get(
+    binding_keys = binding_compatibility(binding_text, binding_text).get(
         "left_binding_keys", {}
     )
     return {
         "condition_index": condition_index,
         "text": condition_text,
+        "binding_text": binding_text,
         "action_class": condition_action[1],
         "action_trigger": condition_action[2],
         "actor_anchor": actor,
@@ -354,7 +356,7 @@ def _condition_evidence(condition, clause):
             continue
 
         if source_keys:
-            binding = binding_compatibility(condition.get("text", ""), clause)
+            binding = binding_compatibility(condition.get("binding_text", condition.get("text", "")), clause)
             if not binding.get("compatible", False):
                 continue
             observed_keys = binding.get("right_binding_keys", {})

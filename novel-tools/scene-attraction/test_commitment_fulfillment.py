@@ -99,6 +99,8 @@ class SceneCommitmentTests(unittest.TestCase):
             "我承诺把K-7789档案交给你。",
             "如果他把K-7789档案交给你，事情就解决了。",
             "他计划把K-7789档案交给你。",
+            "他明天会把K-7789档案交给你。",
+            "他将要把K-7789档案交给你。",
         ]
         row = self._audit(paragraphs)["commitments"][0]
         self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
@@ -119,6 +121,11 @@ class SceneCommitmentTests(unittest.TestCase):
         for sample in samples:
             with self.subTest(sample=sample):
                 self.assertEqual(self._audit([sample])["candidate_count"], 0)
+
+
+    def test_breach_phrase_is_not_misread_as_a_new_commitment(self):
+        result = self._audit(["他违背了承诺，K-7789档案没有交付。"])
+        self.assertEqual(result["candidate_count"], 0)
 
     def test_commitment_without_supported_action_is_unclassified(self):
         row = self._audit(["我向你保证。"])["commitments"][0]

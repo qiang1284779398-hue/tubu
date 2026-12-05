@@ -183,7 +183,7 @@ def _calendar_anchor_claims(text):
         found.append({
             "date": calendar_date,
             "invalid_reason": invalid_reason,
-            "position": match.start(),
+            "position": match[0],
             "end": match.end(),
             "correction": correction,
             "quote": value[:160],

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""SAE v1.30.0: conservative, evidence-first scene attraction audit."""
+"""SAE v1.32.0: conservative, evidence-first scene attraction audit."""
 from __future__ import annotations
 import argparse, json, re, hashlib, os, difflib, math
 from information_atoms import information_atom_delta_candidates, information_atom_coverage, information_reinterpretation_candidates, information_reinterpretation_support, information_semantic_reinterpretation_candidates
@@ -8,6 +8,7 @@ from contextual_identity import audit_cross_paragraph_identity_stability
 from identity_conflicts import audit_identity_attribute_conflicts
 from state_change_counterevidence import audit_state_change_counterevidence, audit_state_change_effectiveness
 from result_realization import audit_resource_realization
+from commitment_fulfillment import audit_scene_commitments
 from state_object_binding import binding_compatibility
 from collections import Counter
 from pathlib import Path
@@ -27,7 +28,7 @@ if os.environ.get("SAE_DISABLE_OPTIONAL") != "1":
     except ImportError:
         fuzz = None
 
-VERSION = "1.31.0"
+VERSION = "1.32.0"
 CHAPTER_RE = re.compile(r"^\s*(?:第[零〇一二三四五六七八九十百千万\d]+[章节回卷].*|Chapter\s+\d+.*|卷[一二三四五六七八九十\d]+.*)\s*$", re.I)
 SCENE_MARK_RE = re.compile(r"^\s*(?:\*{3,}|[-—_]{3,}|【场景(?:切换|转换)?】|场景(?:切换|转换)\s*[:：]?)\s*$")
 TRANSITION_RE = re.compile(r"(?:与此同时|另一边|镜头转向|画面一转|切回|视线转到|回到.{1,16}(?:房间|街道|大厅|屋内|屋外|楼上|楼下))")
@@ -673,6 +674,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
     counterevidence = audit_state_change_counterevidence(paras, state_changes)
     effectiveness = audit_state_change_effectiveness(paras, state_changes, change_followthrough, counterevidence)
     resource_realization = audit_resource_realization(paras, state_changes)
+    commitments = audit_scene_commitments(paras)
     flags = []
     if confidence == "LOW": flags.append("SCENE_BOUNDARY_UNCERTAIN")
     if chars < 220: flags.append("VERY_SHORT_SCENE_REVIEW")
@@ -698,7 +700,7 @@ def scene_audit(chapter_title, chapter_index, index, paras, boundary):
         "boundary_confidence":confidence, "paragraphs":len(paras), "characters":chars,
         "primary_role_candidate":primary_role, "role_candidates":role_candidates,
         "value_candidates":value_types, "state_changes":state_changes,
-        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "state_change_effectiveness":effectiveness, "resource_realization":resource_realization, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
+        "state_change_dimensions":sorted(state_changes), "state_change_followthrough":change_followthrough, "state_change_counterevidence":counterevidence, "state_change_effectiveness":effectiveness, "resource_realization":resource_realization, "commitment_fulfillment":commitments, "progression_evidence":progression, "arc_signals":arc, "counts":counts,
         "flags":flags, "status":status,
         "evidence":{
             "action":evidence(paras,ACTION_RE), "block":evidence(paras,BLOCK_RE),
@@ -960,7 +962,7 @@ def audit_text(text):
                    "state_change_effectiveness_rows":sum(x["state_change_effectiveness"]["candidate_count"] for x in all_scenes),
                    "state_change_effectiveness_unverified":sum(row["status"] == "CHANGE_WITHOUT_LATER_TRACE_UNVERIFIED" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
                    "state_change_effectiveness_reversed":sum(row["status"] == "REVERSED_BY_LATER_COUNTEREVIDENCE_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]),
-                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]), "resource_realization_claims":sum(x["resource_realization"]["candidate_count"] for x in all_scenes), "resource_realization_success_candidates":sum(row["status"] == "OBSERVABLE_SUCCESS_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_blocked_candidates":sum(row["status"] == "OPERATION_BLOCKED_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_unverified":sum(row["status"] == "CLAIM_WITHOUT_OPERATIONAL_TRACE" for x in all_scenes for row in x["resource_realization"]["claims"])},
+                   "state_change_effectiveness_restored":sum(row["status"] == "TEMPORARY_REVERSAL_THEN_RESTORATION_CANDIDATE" for x in all_scenes for row in x["state_change_effectiveness"]["changes"]), "resource_realization_claims":sum(x["resource_realization"]["candidate_count"] for x in all_scenes), "resource_realization_success_candidates":sum(row["status"] == "OBSERVABLE_SUCCESS_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_blocked_candidates":sum(row["status"] == "OPERATION_BLOCKED_CANDIDATE" for x in all_scenes for row in x["resource_realization"]["claims"]), "resource_realization_unverified":sum(row["status"] == "CLAIM_WITHOUT_OPERATIONAL_TRACE" for x in all_scenes for row in x["resource_realization"]["claims"]), "scene_commitments":sum(x["commitment_fulfillment"]["candidate_count"] for x in all_scenes), "commitment_fulfillment_event_candidates":sum(row["status"] == "FULFILLMENT_EVENT_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_explicit_breach_candidates":sum(row["status"] == "EXPLICIT_BREACH_CANDIDATE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"]), "commitment_without_later_evidence":sum(row["status"] == "COMMITMENT_WITHOUT_LATER_EVIDENCE" for x in all_scenes for row in x["commitment_fulfillment"]["commitments"])},
         "chapters":chapters,"scenes":all_scenes,"repeat_warnings":repeat_warnings,
         "nonadjacent_repeat_warnings":nonadjacent_repeat_warnings,
         "state_delta_repeat_warnings":state_delta_repeat_warnings,
@@ -985,6 +987,8 @@ def audit_text(text):
                        "跨段人物身份审计只显示相邻换行段的显式称谓/别名线索；代词不会跨段自动消解，也不自动合并人物。",
 "身份属性冲突审计只比较相邻段中同一明确称谓对应的少数固定字段；冲突只是复核候选，不自动判定身份、合并人物或改变场景状态。",
                         "场景内反证审计只检查原状态变化之后的同场景段落、少量维度专属反向词和共享词面锚点；候选不推翻原变化、不改变场景状态。",
+                       "承诺履行账只核对明确承诺词、有限动作类别及同场景后续对象线索；无后续证据只代表未核验，不能推断违约。",
+                       "承诺人/执行人身份未被完整消歧；词面对象匹配只产生人工复核候选，不证明履行因果或承诺已完成。",
                        "本报告不是小说总分，也不能替代独立盲读。"]}
 
 def markdown_report(report):
@@ -996,7 +1000,8 @@ def markdown_report(report):
         f"- 章节：{s['chapters']}；场景：{s['scenes']}",
         f"- PASS：{s['status_counts'].get('PASS',0)} / WARN：{s['status_counts'].get('WARN',0)} / REVIEW：{s['status_counts'].get('REVIEW',0)}",
         f"- 相邻重复候选：{s.get('repeat_warnings',0)}；非相邻重复候选：{s.get('nonadjacent_repeat_warnings',0)}；状态增量重复候选：{s.get('state_delta_repeat_warnings',0)}；完全重复：{s.get('exact_duplicates',0)}；连续同类场景：{s.get('same_role_runs',0)}",
-        f"- 跨表达语义关联候选：{s.get('information_semantic_reinterpretation_candidates',0)}", "",
+        f"- 跨表达语义关联候选：{s.get('information_semantic_reinterpretation_candidates',0)}",
+        f"- 场景内承诺候选：{s.get('scene_commitments',0)}；履行事件候选：{s.get('commitment_fulfillment_event_candidates',0)}；明确违约候选：{s.get('commitment_explicit_breach_candidates',0)}；没有后续证据（未核验）：{s.get('commitment_without_later_evidence',0)}", "",
         "> 跨表达语义关联需概念类型与上下文显式指代共同支持；未检出不等于线索不存在。", "",
         "> 本报告是正文结构筛查，不是文学评分。", ""
     ]
@@ -1020,6 +1025,11 @@ def markdown_report(report):
             operational = claim.get("operational_evidence")
             if operational:
                 lines.append(f"  - 后续操作（第 {operational['paragraph']} 段）：{operational['status']}；操作：「{operational['operation_quote']}」；结果：「{operational['outcome_quote']}」；绑定={operational['binding_strength']}")
+        for commitment in x.get("commitment_fulfillment", {}).get("commitments", []):
+            lines.append(f"- 场景内承诺（第 {commitment['commitment_paragraph']} 段）：{commitment['status']}；动作={commitment.get('commitment_action_class') or '未分类'}；承诺原文：「{commitment['commitment_quote']}」")
+            for event in commitment.get("later_evidence", []):
+                lines.append(f"  - 后续证据（第 {event['paragraph']} 段）：{event['status']}；触发={event.get('trigger') or event.get('action_trigger')}；对象绑定={event['binding_strength']}；原文：「{event['quote']}」")
+            lines.append("  - 承诺人/执行人身份未自动确认；仅为同场景人工复核候选，不自动判定兑现或违约。")
         for candidate in x.get("state_change_counterevidence", {}).get("candidates", []):
             lines.append(f"- 反证候选（{candidate['dimension']}）：原段 {candidate['original_paragraph']}「{candidate['original_quote']}」；后段 {candidate['counterevidence_paragraph']}「{candidate['counterevidence_quote']}」")
             lines.append("  - 反向触发=" + candidate["counterevidence_trigger"] + "；共同锚点=" + "、".join(candidate["shared_anchors"]) + "；原变化保留；不自动撤销或改变场景状态")

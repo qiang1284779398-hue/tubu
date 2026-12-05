@@ -190,9 +190,10 @@ def _condition_evidence(condition, clause):
         return None
     if REPORTED_RE.search(clause) or HYPOTHETICAL_RE.search(clause):
         return None
+    actor_position = clause.find(actor)
     matches = [
         item for item in _action_matches(clause)
-        if item[1] == condition.get("action_class")
+        if item[1] == condition.get("action_class") and item[0] > actor_position
     ]
     if not matches:
         return None
@@ -271,7 +272,6 @@ def audit_scene_prohibitions(paragraphs):
                 target_status = "PROHIBITION_REGISTERED"
 
             condition_timeline = []
-            action_events = []
             for later_paragraph, later_clause_index, later_clause in ordered[origin_pos + 1:]:
                 condition_event = _condition_evidence(exception_condition, later_clause)
                 if condition_event:
@@ -281,6 +281,8 @@ def audit_scene_prohibitions(paragraphs):
                         **condition_event,
                     })
 
+            action_events = []
+            for later_paragraph, later_clause_index, later_clause in ordered[origin_pos + 1:]:
                 for later_match in _action_matches(later_clause):
                     if later_match[1] != origin_match[1]:
                         continue

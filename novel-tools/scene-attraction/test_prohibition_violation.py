@@ -439,6 +439,19 @@ class SceneProhibitionTests(unittest.TestCase):
         self.assertEqual(evidence["temporal_scope_detail"]["deadline"], "2024-03-01")
         self.assertEqual(evidence["temporal_scope_detail"]["evidence_dates"], ["2024-03-01"])
 
+    def test_chinese_numeral_day_offset_is_parsed(self):
+        row = self._audit([
+            "除非对方十二天后先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2024年12月20日。",
+            "十二天后，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(
+            row["exception_condition_timeline"][0]["temporal_scope_detail"]["deadline"],
+            "2025-01-01",
+        )
+
     def test_relative_date_can_cross_year_boundary(self):
         row = self._audit([
             "除非对方三天后先泄密K-7789名单，否则绝不公开K-7789名单。",

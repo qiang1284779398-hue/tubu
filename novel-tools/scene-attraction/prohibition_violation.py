@@ -104,7 +104,7 @@ CONDITION_ACTOR_STOP = {"如果", "假如", "倘若", "除非", "只有", "否�
 CONDITION_CONNECTOR_RE = re.compile(r"并且|而且|或者|且|或")
 TEMPORAL_SCOPE_RE = re.compile(
     r"(?:大后天|后天|明天|今天|今日|昨天|前天)(?:之前|前|当天|以内)?|"
-    r"\d{1,3}天(?:后|内)(?:之前|前|当天|以内)?|"
+    r"(?:\d{1,3}|[零〇一二两三四五六七八九十百]{1,4})天(?:后|内)(?:之前|前|当天|以内)?|"
     r"今晚|明早|本周|这周|下周|本月|月底|"
     r"周[一二三四五六日天](?:前|之前|当天|以内)?|"
     r"\d{4}[-年]\d{1,2}[-月]\d{1,2}日?(?:前|之前|当天|以内)?|"
@@ -117,11 +117,11 @@ ABSOLUTE_DATE_RE = re.compile(
     r"(?P<year>\d{4})[-年](?P<month>\d{1,2})[-月](?P<day>\d{1,2})日?"
 )
 RELATIVE_SCOPE_RE = re.compile(
-    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|\d{1,3}天后|\d{1,3}天内)"
+    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|(?:\d{1,3}|[零〇一二两三四五六七八九十百]{1,4})天后|(?:\d{1,3}|[零〇一二两三四五六七八九十百]{1,4})天内)"
     r"(?P<modifier>之前|前|当天|以内)?"
 )
 RELATIVE_EVENT_DATE_RE = re.compile(
-    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|\d{1,3}天后)(?!前|之|当|以)"
+    r"(?P<base>大后天|后天|明天|今天|今日|昨天|前天|(?:\d{1,3}|[零〇一二两三四五六七八九十百]{1,4})天后)(?!前|之|当|以)"
 )
 CALENDAR_ANCHOR_PREFIX_RE = re.compile(
     r"(?:今天|今日|当前日期|日期|当前时间|时间|现在)\s*(?:是|为|[:：])?\s*$"
@@ -196,6 +196,29 @@ def _calendar_anchor_before(ordered, before_index):
     }
 
 
+def _parse_day_count(value):
+    if value.isdigit():
+        return int(value)
+    digits = {
+        "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
+        "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+    }
+    total = 0
+    current = 0
+    for char in value:
+        if char == "十":
+            total += (current or 1) * 10
+            current = 0
+        elif char == "百":
+            total += (current or 1) * 100
+            current = 0
+        elif char in digits:
+            current = digits[char]
+        else:
+            return None
+    return total + current
+
+
 def _relative_offset(base):
     offsets = {
         "今天": 0, "今日": 0,
@@ -205,7 +228,7 @@ def _relative_offset(base):
     if base in offsets:
         return offsets[base]
     if base.endswith("天后") or base.endswith("天内"):
-        return int(base[:-2])
+        return _parse_day_count(base[:-2])
     return None
 
 

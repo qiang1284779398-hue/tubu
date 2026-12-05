@@ -132,6 +132,118 @@ class SceneProhibitionTests(unittest.TestCase):
         self.assertEqual(report["summary"]["scene_prohibitions"], 1)
         self.assertEqual(report["summary"]["prohibition_unverified"], 1)
 
+
+    def test_exception_condition_met_before_forbidden_action_suppresses_violation_candidate(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "对方先泄密了。",
+            "随后我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(row["latest_evidence"]["exception_condition_state_before_act"],
+                         "EXCEPTION_CONDITION_MET_CANDIDATE")
+
+    def test_exception_condition_explicitly_not_met_leaves_prohibition_active(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "对方并未泄密。",
+            "随后我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "PROHIBITION_VIOLATION_EVENT_CANDIDATE")
+        self.assertEqual(row["latest_evidence"]["exception_condition_state_before_act"],
+                         "EXCEPTION_CONDITION_NOT_MET_CANDIDATE")
+
+    def test_action_with_unresolved_exception_is_not_called_definite_violation(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_exception_condition_met_only_after_action_is_not_retroactive(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "我公开了K-7789名单。",
+            "后来对方才泄密。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertTrue(row["latest_evidence"]["exception_condition_met_only_after_act"])
+
+    def test_condition_for_a_different_actor_does_not_activate_exception(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "记者先泄密了。",
+            "我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_hypothetical_condition_does_not_activate_exception(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "如果对方先泄密，情况就不同了。",
+            "我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_reported_condition_does_not_activate_exception(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "据说对方先泄密了。",
+            "我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_condition_and_action_in_same_clause_respect_word_order(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "对方先泄密了，我随后公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+
+    def test_condition_after_action_in_same_clause_does_not_apply(self):
+        row = self._audit([
+            "除非对方先泄密，否则绝不公开K-7789名单。",
+            "我先公开K-7789名单，对方随后才泄密。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_suffix_unless_clause_is_parsed(self):
+        row = self._audit([
+            "绝不公开K-7789名单，除非对方先泄密。",
+            "对方先泄密了。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(row["exception_condition"]["placement"], "suffix")
+
+    def test_unsupported_condition_stays_unresolved(self):
+        row = self._audit([
+            "除非出现不可预见的特殊情况，否则绝不公开K-7789名单。",
+            "我公开了K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition"]["parse_status"], "CONDITION_UNRESOLVED")
+
+    def test_condition_evidence_does_not_cross_scene(self):
+        text = (
+            "第一章\n\n除非对方先泄密，否则绝不公开K-7789名单。\n\n"
+            "***\n\n对方先泄密了。\n\n***\n\n我公开K-7789名单。"
+        )
+        report = audit_text(text)
+        self.assertEqual(len(report["scenes"]), 3)
+        first = report["scenes"][0]["prohibition_violation"]["prohibitions"][0]
+        self.assertEqual(first["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(first["exception_condition_timeline"], [])
+
+    def test_unconditional_prohibition_behavior_remains_unchanged(self):
+        row = self._audit([
+            "不得交出K-7789名单。",
+            "他把K-7789名单交给了记者。",
+        ])["prohibitions"][0]
+        self.assertIsNone(row["exception_condition"])
+        self.assertEqual(row["status"], "PROHIBITION_VIOLATION_EVENT_CANDIDATE")
+
+
     def test_scene_audit_exports_prohibition_ledger(self):
         report = audit_text(
             "第一章\n\n不得交出K-7789名单。\n\n他把K-7789名单交给记者。"

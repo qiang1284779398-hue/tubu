@@ -620,6 +620,46 @@ class SceneProhibitionTests(unittest.TestCase):
         self.assertEqual(row["temporal_checks"][0]["calendar_anchor_date"], "2026-12-05")
         self.assertEqual(row["temporal_checks"][0]["paragraph"], 3)
 
+    def test_same_clause_calendar_anchor_before_event_is_accepted(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日，对方明天先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        check = row["temporal_checks"][0]
+        self.assertEqual(check["temporal_status"], "TEMPORAL_SCOPE_VALID")
+        self.assertEqual(check["calendar_anchor_status"], "RESOLVED")
+        self.assertEqual(check["calendar_anchor_date"], "2026-12-05")
+        source = check["temporal_scope_detail"]["calendar_anchor_source"]
+        self.assertEqual(source["paragraph"], 2)
+        self.assertLess(source["position"], check["position"])
+
+    def test_same_clause_calendar_anchor_after_event_is_not_used(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "对方明天先泄密K-7789名单，今天是2026年12月5日。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+        check = row["temporal_checks"][0]
+        self.assertEqual(check["temporal_status"], "TEMPORAL_SCOPE_UNRESOLVED")
+        self.assertEqual(check["calendar_anchor_status"], "MISSING")
+        self.assertIsNone(check["calendar_anchor_date"])
+        self.assertGreater(check["position"], 0)
+
+    def test_same_clause_explicit_correction_before_event_uses_corrected_date(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日，更正：今天是2026年12月6日，对方明天先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        check = row["temporal_checks"][0]
+        self.assertEqual(check["calendar_anchor_date"], "2026-12-06")
+        self.assertTrue(check["temporal_scope_detail"]["calendar_anchor_correction_applied"])
+        self.assertEqual(check["temporal_scope_detail"]["calendar_anchor_source"]["paragraph"], 2)
     def test_weekday_and_month_end_scopes_remain_unresolved(self):
         for scope in ("下周五前", "月底前"):
             row = self._audit([

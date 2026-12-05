@@ -578,11 +578,23 @@ class SceneAttractionTests(unittest.TestCase):
         self.assertIn("更正记录", markdown)
         self.assertIn("日期条件核验", markdown)
 
+    def test_same_clause_anchor_order_is_visible_in_markdown_report(self):
+        text = (
+            "第一章\n\n"
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。\n\n"
+            "今天是2026年12月5日，对方明天先泄密K-7789名单。\n\n"
+            "我公开K-7789名单。"
+        )
+        report = audit_text(text)
+        markdown = markdown_report(report)
+        self.assertIn("日期条件核验", markdown)
+        self.assertIn("锚点日期=2026-12-05", markdown)
+        self.assertIn("当前有效日期=2026-12-05", markdown)
     def test_no_fake_literary_score(self):
         report = audit_text("第一章\n\n他坐在窗边。")
         self.assertNotIn("score", report)
         self.assertEqual(report["mode"], "heuristic_screening_not_literary_scoring")
-        self.assertEqual(report["version"], "1.39.0")
+        self.assertEqual(report["version"], "1.40.0")
 
 
     def test_state_change_effectiveness_is_exposed_in_scene_and_summary(self):

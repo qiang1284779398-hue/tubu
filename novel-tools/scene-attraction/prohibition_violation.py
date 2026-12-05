@@ -280,11 +280,20 @@ def _calendar_anchor_before(ordered, before_index):
         "date_iso": latest["date_iso"],
         "source_paragraph": latest["paragraph"],
         "source_clause": latest["clause"],
+        "source_position": latest["position"],
         "source_quote": latest["quote"],
         "correction_applied": bool(corrections),
         "anchor_history": history,
         "correction_history": corrections,
     }
+def _calendar_anchor_at_event(ordered, event_order_index, event_position):
+    """Resolve anchors before an event, including earlier text in its own clause."""
+    prefix = list(ordered[:event_order_index])
+    if 0 <= event_order_index < len(ordered):
+        paragraph, clause_index, clause = ordered[event_order_index]
+        prefix.append((paragraph, clause_index, clause[:max(0, int(event_position))]))
+    return _calendar_anchor_before(prefix, len(prefix))
+
 
 def _parse_day_count(value):
     if value.isdigit():
@@ -464,6 +473,7 @@ def _validate_temporal_scope(condition_text, evidence_clause, calendar_anchor=No
         detail["calendar_anchor_source"] = {
             "paragraph": calendar_anchor.get("source_paragraph"),
             "clause": calendar_anchor.get("source_clause"),
+            "position": calendar_anchor.get("source_position"),
             "quote": calendar_anchor.get("source_quote"),
         }
         detail["calendar_anchor_correction_applied"] = bool(
@@ -626,7 +636,7 @@ def _is_prohibition_clause(clause, action_match):
     return None
 
 
-def _condition_temporal_audit(condition, clause, calendar_anchor=None):
+def _condition_temporal_audit(condition, clause, calendar_anchor=None, ordered=None, event_order_index=None):
     """Expose date checks, including unresolved/outside results, without changing logic."""
     if not condition or condition.get("parse_status") != "PARSED":
         return None
@@ -667,8 +677,13 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None):
             observed_tokens, _ = _target_signature(clause, match, match[1])
             if not (required_tokens & set(observed_tokens)):
                 continue
+        event_calendar_anchor = (
+            _calendar_anchor_at_event(ordered, event_order_index, match[0])
+            if ordered is not None and event_order_index is not None
+            else calendar_anchor
+        )
         temporal_status, temporal_detail = _validate_temporal_scope(
-            condition.get("text", ""), clause, calendar_anchor
+            condition.get("text", ""), clause, event_calendar_anchor
         )
         if temporal_status == "NO_TEMPORAL_SCOPE":
             return None
@@ -682,18 +697,18 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None):
             "position": match[0],
             "temporal_scope_detail": temporal_detail,
             "calendar_anchor_status": (
-                calendar_anchor.get("status") if calendar_anchor else "MISSING"
+                event_calendar_anchor.get("status") if event_calendar_anchor else "MISSING"
             ),
             "calendar_anchor_date": (
-                calendar_anchor.get("date_iso")
-                if calendar_anchor and calendar_anchor.get("status") == "RESOLVED"
+                event_calendar_anchor.get("date_iso")
+                if event_calendar_anchor and event_calendar_anchor.get("status") == "RESOLVED"
                 else None
             ),
             "calendar_anchor_dates": (
-                calendar_anchor.get("dates", []) if calendar_anchor else []
+                event_calendar_anchor.get("dates", []) if calendar_anchor else []
             ),
             "calendar_anchor_reason": (
-                calendar_anchor.get("reason") if calendar_anchor else
+                event_calendar_anchor.get("reason") if event_calendar_anchor else
                 "no_prior_explicit_scene_calendar_anchor"
             ),
             "quote": clause[:220],
@@ -701,7 +716,7 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None):
     return None
 
 
-def _condition_evidence(condition, clause, calendar_anchor=None):
+def _condition_evidence(condition, clause, calendar_anchor=None, ordered=None, event_order_index=None):
     """Return same-actor, same-action, same-explicit-scope truth evidence."""
     if not condition or condition.get("parse_status") != "PARSED":
         return None
@@ -730,8 +745,13 @@ def _condition_evidence(condition, clause, calendar_anchor=None):
         actor_position = preceding_actors[-1]
         if match[0] - (actor_position + len(actor)) > 28:
             continue
+        event_calendar_anchor = (
+            _calendar_anchor_at_event(ordered, event_order_index, match[0])
+            if ordered is not None and event_order_index is not None
+            else calendar_anchor
+        )
         temporal_status, temporal_detail = _validate_temporal_scope(
-            condition.get("text", ""), clause, calendar_anchor
+            condition.get("text", ""), clause, event_calendar_anchor
         )
         if temporal_status in {"TEMPORAL_SCOPE_UNRESOLVED", "TEMPORAL_SCOPE_OUTSIDE"}:
             continue
@@ -769,8 +789,8 @@ def _condition_evidence(condition, clause, calendar_anchor=None):
             "temporal_scope_validation": temporal_status,
             "temporal_scope_detail": temporal_detail,
             "calendar_anchor": (
-                calendar_anchor.get("date_iso")
-                if calendar_anchor and calendar_anchor.get("status") == "RESOLVED"
+                event_calendar_anchor.get("date_iso")
+                if event_calendar_anchor and event_calendar_anchor.get("status") == "RESOLVED"
                 else None
             ),
             "quote": clause[:220],
@@ -934,7 +954,8 @@ def audit_scene_prohibitions(paragraphs):
                     calendar_anchor = _calendar_anchor_before(ordered, later_order_index)
                     for condition_index, condition_atom in enumerate(conditions):
                         temporal_audit = _condition_temporal_audit(
-                            condition_atom, later_clause, calendar_anchor
+                            condition_atom, later_clause, calendar_anchor,
+                            ordered=ordered, event_order_index=later_order_index
                         )
                         if temporal_audit:
                             temporal_checks.append({
@@ -944,7 +965,8 @@ def audit_scene_prohibitions(paragraphs):
                                 **temporal_audit,
                             })
                         condition_event = _condition_evidence(
-                            condition_atom, later_clause, calendar_anchor
+                            condition_atom, later_clause, calendar_anchor,
+                            ordered=ordered, event_order_index=later_order_index
                         )
                         if condition_event:
                             condition_timeline.append({
@@ -1071,7 +1093,8 @@ def audit_scene_prohibitions(paragraphs):
             "an explicitly named condition object must match the same exact identifier/amount/quoted-object keys in evidence",
             "explicit object anchors must match; absolute dates are compared on the calendar, while relative day scopes require one prior same-scene explicit calendar anchor",
             "weekday and month-end expressions remain unresolved; conflicting anchors stay unresolved unless a nearby explicit correction supersedes them, and invalid anchors block stale-date fallback",
-            "date-anchor declarations and failed temporal checks are exposed in the report; evidence positions are scene-local paragraph/clause/character offsets",
+            "a date anchor in the same clause is visible only to events after the full date expression; later character positions cannot resolve earlier events",
+            "date-anchor declarations and failed temporal checks are exposed in the report; evidence positions are scene-local paragraph/clause/character offsets, and a same-clause anchor applies only when its complete date text precedes the event",
             "condition scope is not broadened to another actor, object, or time window; unparsed scope stays unresolved",
             "target matching uses exact keys or local lexical object tokens, not entity resolution",
             "actor identity and intent are not resolved",

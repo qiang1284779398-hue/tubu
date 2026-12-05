@@ -6,6 +6,7 @@ Later matching actions are reported as candidates only. Missing evidence never
 proves compliance, and actor identity / motive are not inferred.
 """
 import re
+from datetime import date
 from state_object_binding import binding_compatibility
 
 ACTION_PATTERNS = {
@@ -104,9 +105,71 @@ CONDITION_CONNECTOR_RE = re.compile(r"并且|而且|或者|且|或")
 TEMPORAL_SCOPE_RE = re.compile(
     r"今天|明天|后天|今晚|明早|本周|这周|下周|本月|月底|"
     r"周[一二三四五六日天](?:前|之前|当天|以内)?|"
+    r"\d{4}[-年]\d{1,2}[-月]\d{1,2}日?(?:前|之前|当天|以内)?|"
     r"\d{1,2}月\d{1,2}[日号](?:前|之前|当天|以内)?|"
     r"\d{1,2}号(?:前|之前|当天|以内)?"
 )
+
+
+
+ABSOLUTE_DATE_RE = re.compile(
+    r"(?P<year>\\d{4})[-年](?P<month>\\d{1,2})[-月](?P<day>\\d{1,2})日?"
+)
+
+
+def _absolute_date_mentions(text):
+    found = []
+    for match in ABSOLUTE_DATE_RE.finditer(str(text or "")):
+        try:
+            value = date(int(match.group("year")), int(match.group("month")), int(match.group("day")))
+        except ValueError:
+            continue
+        found.append((value, match.start(), match.end()))
+    return found
+
+
+def _validate_temporal_scope(condition_text, evidence_clause):
+    scope_match = TEMPORAL_SCOPE_RE.search(condition_text or "")
+    if not scope_match:
+        return "NO_TEMPORAL_SCOPE", None
+    anchor = scope_match.group(0)
+    date_match = ABSOLUTE_DATE_RE.search(anchor)
+    if not date_match:
+        return "TEMPORAL_SCOPE_UNRESOLVED", {
+            "scope_text": anchor,
+            "reason": "relative_time_requires_scene_calendar_anchor",
+        }
+    try:
+        deadline = date(int(date_match.group("year")), int(date_match.group("month")), int(date_match.group("day")))
+    except ValueError:
+        return "TEMPORAL_SCOPE_UNRESOLVED", {
+            "scope_text": anchor,
+            "reason": "invalid_calendar_date",
+        }
+    event_dates = _absolute_date_mentions(evidence_clause)
+    if not event_dates:
+        return "TEMPORAL_SCOPE_UNRESOLVED", {
+            "scope_text": anchor,
+            "deadline": deadline.isoformat(),
+            "reason": "evidence_has_no_explicit_absolute_date",
+        }
+    dates = [item[0] for item in event_dates]
+    if "当天" in anchor:
+        valid, operator = any(value == deadline for value in dates), "ON"
+    elif "以内" in anchor:
+        valid, operator = any(value <= deadline for value in dates), "ON_OR_BEFORE"
+    else:
+        valid, operator = any(value < deadline for value in dates), "BEFORE"
+    return (
+        "TEMPORAL_SCOPE_VALID" if valid else "TEMPORAL_SCOPE_OUTSIDE",
+        {
+            "scope_text": anchor,
+            "deadline": deadline.isoformat(),
+            "operator": operator,
+            "evidence_dates": sorted({value.isoformat() for value in dates}),
+            "validation": "explicit_calendar_date_comparison",
+        },
+    )
 
 
 def _extract_condition_atom(condition_text, condition_index):
@@ -284,7 +347,10 @@ def _condition_evidence(condition, clause):
         actor_position = preceding_actors[-1]
         if match[0] - (actor_position + len(actor)) > 28:
             continue
-        if any(anchor not in clause for anchor in required_times):
+        temporal_status, temporal_detail = _validate_temporal_scope(
+            condition.get("text", ""), clause
+        )
+        if temporal_status in {"TEMPORAL_SCOPE_UNRESOLVED", "TEMPORAL_SCOPE_OUTSIDE"}:
             continue
 
         if source_keys:
@@ -317,6 +383,8 @@ def _condition_evidence(condition, clause):
             "target_tokens": sorted(required_tokens),
             "binding_keys": source_keys,
             "temporal_scope_anchors": required_times,
+            "temporal_scope_validation": temporal_status,
+            "temporal_scope_detail": temporal_detail,
             "quote": clause[:220],
             "position": match[0],
         }

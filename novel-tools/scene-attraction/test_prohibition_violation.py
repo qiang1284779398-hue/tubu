@@ -345,14 +345,50 @@ class SceneProhibitionTests(unittest.TestCase):
         self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
         self.assertEqual(row["exception_condition_timeline"], [])
 
-    def test_temporal_scope_anchor_is_kept_with_matching_literal_evidence(self):
+    def test_relative_weekday_scope_remains_unresolved_without_calendar_anchor(self):
         row = self._audit([
             "除非对方在周五前先泄密，否则绝不公开K-7789名单。",
             "对方周五前先泄密了。",
             "我公开K-7789名单。",
         ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_absolute_date_before_deadline_activates_exception(self):
+        row = self._audit([
+            "除非对方在2026年12月5日前先泄密，否则绝不公开K-7789名单。",
+            "2026年12月4日，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
         self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
-        self.assertEqual(row["exception_condition_timeline"][0]["temporal_scope_anchors"], ["周五前"])
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["temporal_scope_validation"], "TEMPORAL_SCOPE_VALID")
+        self.assertEqual(evidence["temporal_scope_detail"]["evidence_dates"], ["2026-12-04"])
+
+    def test_absolute_date_after_deadline_does_not_activate_exception(self):
+        row = self._audit([
+            "除非对方在2026-12-05前先泄密，否则绝不公开K-7789名单。",
+            "2026-12-06，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_absolute_date_on_deadline_is_not_before_deadline(self):
+        row = self._audit([
+            "除非对方在2026年12月5日前先泄密，否则绝不公开K-7789名单。",
+            "2026年12月5日，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE")
+
+    def test_absolute_date_on_same_day_scope_is_valid(self):
+        row = self._audit([
+            "除非对方在2026年12月5日当天先泄密，否则绝不公开K-7789名单。",
+            "2026年12月5日，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
 
 
 

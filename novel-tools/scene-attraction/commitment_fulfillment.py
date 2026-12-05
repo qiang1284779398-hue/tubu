@@ -22,7 +22,7 @@ BREACH_RE = re.compile(r"(?:食言|爽约|违约|违背承诺|不守承诺|没�
 ATTEMPT_RE = re.compile(r"(?:尝试|试图|准备|打算|计划|前往|赶去|拟|去把|去将)")
 BLOCKED_RE = re.compile(r"(?:被.{0,8}(?:拦住|拒收|拒绝|阻止|挡住)|遭到拒绝|不让.{0,8}(?:交付|进入|付款)|无权.{0,8}(?:操作|交付|支付)|操作失败|交付失败|付款失败)")
 NONCOMPLETION_RE = re.compile(r"(?:没有|并未|未能|始终没有|一直没有|从未|一直未).{0,14}(?:交给|交付|递交|转交|递给|送来|送到|归还|交还|提交|付款|支付|转账|打款|还款|还钱|付清|偿还|修好|修复|修理|修补|救出|救回|营救|带出|联系|打电话|发消息|回信|回复|签署|签字|盖章|办妥|处理完|完成)")
-UNASSERTED_OPERATION_RE = re.compile(r"(?:如果|假如|倘若|若是|一旦|可能|或许|准备|打算|计划|拟|提议|建议|希望|想要|应该|应当|必须|需要|据说|据称|传闻|声称|未必|不一定)")
+UNASSERTED_OPERATION_RE = re.compile(r"(?:如果|假如|倘若|若是|一旦|可能|或许|准备|打算|计划|拟|提议|建议|希望|想要|应该|应当|必须|需要|据说|据称|传闻|声称|未必|不一定|明天|后天|今晚|明早|稍后|以后|将来|未来|会把|会将|会在|将会|将要)")
 NOT_COMMITMENT_RE = re.compile(r"(?:没有|并未|没|拒绝|否认).{0,10}$")
 REPORTED_RE = re.compile(r"(?:据说|据称|传闻|听说|声称|有人说)")
 CLAUSE_SPLIT_RE = re.compile(r"[。！？；\n]+")
@@ -78,6 +78,8 @@ def _commitment_is_asserted(clause, match):
     if REPORTED_RE.search(prefix):
         return False
     if re.search(r"(?:没有|并未|没|拒绝|否认).{0,8}$", prefix):
+        return False
+    if re.search(r"(?:违背(?:了)?|不守|没有兑现|未兑现|拒不履行)$", prefix):
         return False
     if re.search(r"(?:如果|假如|倘若|可能|或许|打算|准备|计划|提议|建议|希望|想要|据说|据称|传闻|声称).{0,16}$", prefix):
         return False

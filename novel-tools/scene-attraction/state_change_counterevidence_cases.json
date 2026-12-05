@@ -1,0 +1,115 @@
+{
+  "version": "1.27.0",
+  "description": "Synthetic labelled fixtures for explicit within-scene counterevidence; not a real-novel accuracy estimate.",
+  "frozen_cases": [
+    {
+      "case_id": "SC01",
+      "dimension": "resource",
+      "paragraphs": [
+        "罗青拿到合同编号A-7789，合同已经生效。",
+        "次日，合同编号A-7789被撤销，款项未到账。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC02",
+      "dimension": "information",
+      "paragraphs": [
+        "调查组查明档案编号D-8821对应的签名。",
+        "复核后，档案编号D-8821此前的判断是错误的。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC03",
+      "dimension": "relationship",
+      "paragraphs": [
+        "两人正式结成同盟，协议编号X-7781生效。",
+        "协议编号X-7781被解除，两人再次决裂。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC04",
+      "dimension": "risk",
+      "paragraphs": [
+        "罗青身份暴露，追踪编号R-8821被警方登记。",
+        "追踪编号R-8821警报未解除，罗青仍在被追捕。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC05",
+      "dimension": "goal",
+      "paragraphs": [
+        "罗青改变目标，转而追查项目编号P-7741。",
+        "罗青并未放弃原目标，仍按项目编号P-7741行动。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC06",
+      "dimension": "resource",
+      "paragraphs": [
+        "仓库编号W-8821的钥匙已经交给罗青。",
+        "仓库编号W-8821的钥匙随后被收回。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC07",
+      "dimension": "risk",
+      "paragraphs": [
+        "边境通行证编号B-7731让队伍成功脱险。",
+        "边境通行证编号B-7731危机仍未解除。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    },
+    {
+      "case_id": "SC08",
+      "dimension": "relationship",
+      "paragraphs": [
+        "合作协议编号C-6612生效，两人正式结盟。",
+        "合作协议编号C-6612被解除同盟。"
+      ],
+      "gold": "COUNTEREVIDENCE_CANDIDATE"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "SCC01",
+      "dimension": "resource",
+      "paragraphs": [
+        "罗青拿到合同编号A-7789，合同已经生效。",
+        "另一边，停车场的灯光突然熄灭，保安跑向出口。"
+      ],
+      "gold": "NO_COUNTEREVIDENCE_DETECTED"
+    },
+    {
+      "case_id": "SCC02",
+      "dimension": "risk",
+      "paragraphs": [
+        "罗青身份暴露，追踪编号R-8821被警方登记。",
+        "如果追踪编号R-8821再次暴露，警方可能重新追捕。"
+      ],
+      "gold": "NO_COUNTEREVIDENCE_DETECTED"
+    },
+    {
+      "case_id": "SCC03",
+      "dimension": "information",
+      "paragraphs": [
+        "调查组查明档案编号D-8821对应的签名。",
+        "档案编号D-8821的复核工作仍在计划中，尚未完成。"
+      ],
+      "gold": "NO_COUNTEREVIDENCE_DETECTED"
+    },
+    {
+      "case_id": "SCC04",
+      "dimension": "goal",
+      "paragraphs": [
+        "罗青改变目标，转而追查项目编号P-7741。"
+      ],
+      "gold": "NO_COUNTEREVIDENCE_DETECTED"
+    }
+  ]
+}

@@ -492,8 +492,11 @@ v1.29.0 新增五项回归测试，覆盖未核验、后续佐证、反证、反
 
 - 禁令词包括“绝不、绝不能、不得、不许、不准、禁止、严禁、不可、不能、不要、切勿”等；当前只覆盖交付、披露、伤害三类动作。
 - 例如“不得把 K-7789 档案交给外人”与后文“把 K-7789 档案交给记者”，只有同类行为且目标编号/词面目标一致，才会生成违反行为候选。
-- 状态分开记录：`PROHIBITION_VIOLATION_EVENT_CANDIDATE`、`PROHIBITION_ACT_ATTEMPT_CANDIDATE`、`PROHIBITION_ACT_BLOCKED_CANDIDATE`、`PROHIBITION_ACT_COERCED_CANDIDATE`、`COMMITMENT_WITHOUT_LATER_EVIDENCE`、`PROHIBITION_TARGET_UNRESOLVED`。
+- 状态分开记录：`PROHIBITION_VIOLATION_EVENT_CANDIDATE`、`PROHIBITION_ACT_ATTEMPT_CANDIDATE`、`PROHIBITION_ACT_BLOCKED_CANDIDATE`、`PROHIBITION_ACT_COERCED_CANDIDATE`、`PROHIBITION_WITHOUT_LATER_EVIDENCE`、`PROHIBITION_TARGET_UNRESOLVED`。
 - 否定、传闻、假设、计划、未来动作和“不得不”双重否定不当作已发生的违反；被迫行为保留独立状态，不自动免责，也不自动认定主观故意。
 - 没有后续违反证据只表示未核验，不证明守规；不自动改变 PASS/WARN/REVIEW。
 
 边界：行为人身份、主观故意、规则是否仍有效、规则适用对象是否正确均未完整解析。目标只使用精确编号或局部词面对象，不进行完整实体消歧；隐含禁令、复杂指代、同义改写和跨场景持续规则可能漏检。所有命中均为人工复核候选，不是法律或事实判定。
+
+
+v1.33.1 修正：禁止行为的未核验汇总计数统一使用 `PROHIBITION_WITHOUT_LATER_EVIDENCE`，与逐项证据状态一致；无目标证据时仍单独报告 `PROHIBITION_TARGET_UNRESOLVED`。

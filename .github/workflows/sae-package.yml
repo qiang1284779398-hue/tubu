@@ -1,0 +1,26 @@
+name: Package SAE v1.40.0
+on:
+  push:
+    branches: [feature/scene-attraction-v1]
+    paths:
+      - "novel-tools/scene-attraction/**"
+      - ".github/workflows/sae-package.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build standalone ZIP
+        run: |
+          mkdir -p dist
+          zip -r dist/SAE-v1.40.0-standalone.zip novel-tools/scene-attraction \
+            -x '*/__pycache__/*' '*.pyc' '*/.pytest_cache/*'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SAE-v1.40.0-standalone
+          path: dist/SAE-v1.40.0-standalone.zip
+          if-no-files-found: error
+          retention-days: 30

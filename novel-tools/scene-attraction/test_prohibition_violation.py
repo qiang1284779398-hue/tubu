@@ -32,14 +32,14 @@ class SceneProhibitionTests(unittest.TestCase):
             "不得把K-7789档案交给外人。",
             "罗青把B-9912档案交给了记者。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
 
     def test_missing_strong_identifier_is_not_linked(self):
         row = self._audit([
             "不得把K-7789档案交给外人。",
             "罗青把档案交给了记者。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
 
     def test_cannot_harm_her_then_harm_her_is_candidate(self):
         row = self._audit([
@@ -54,14 +54,14 @@ class SceneProhibitionTests(unittest.TestCase):
             "你绝不能伤害她。",
             "他后来伤害了林岚。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
 
     def test_non_eventual_denial_is_not_violation(self):
         row = self._audit([
             "绝不泄露北岸名单。",
             "他并没有泄露北岸名单。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
 
     def test_hypothetical_or_future_action_is_not_violation(self):
         row = self._audit([
@@ -69,7 +69,7 @@ class SceneProhibitionTests(unittest.TestCase):
             "如果他公开K-7789名单，事情就糟了。",
             "他明天可能公开K-7789名单。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
 
     def test_attempt_is_separate_from_completed_violation(self):
         row = self._audit([
@@ -111,7 +111,7 @@ class SceneProhibitionTests(unittest.TestCase):
 
     def test_missing_later_evidence_is_not_compliance_verdict(self):
         row = self._audit(["绝不泄露K-7789名单。"])["prohibitions"][0]
-        self.assertEqual(row["status"], "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+        self.assertEqual(row["status"], "PROHIBITION_WITHOUT_LATER_EVIDENCE")
         self.assertFalse(row["auto_confirm_compliance"])
         self.assertFalse(row["auto_confirm_violation"])
         self.assertFalse(row["auto_scene_status_change"])
@@ -124,7 +124,7 @@ class SceneProhibitionTests(unittest.TestCase):
         report = audit_text(text)
         self.assertEqual(len(report["scenes"]), 2)
         self.assertEqual(report["scenes"][0]["prohibition_violation"]["prohibitions"][0]["status"],
-                         "COMMITMENT_WITHOUT_LATER_EVIDENCE")
+                         "PROHIBITION_WITHOUT_LATER_EVIDENCE")
         self.assertEqual(report["scenes"][1]["prohibition_violation"]["candidate_count"], 0)
 
     def test_scene_audit_exports_prohibition_ledger(self):

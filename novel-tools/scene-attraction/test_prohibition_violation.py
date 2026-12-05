@@ -127,6 +127,11 @@ class SceneProhibitionTests(unittest.TestCase):
                          "PROHIBITION_WITHOUT_LATER_EVIDENCE")
         self.assertEqual(report["scenes"][1]["prohibition_violation"]["candidate_count"], 0)
 
+    def test_summary_counts_unverified_prohibitions_with_correct_status(self):
+        report = audit_text("第一章\\n\\n绝不泄露K-7789名单。")
+        self.assertEqual(report["summary"]["scene_prohibitions"], 1)
+        self.assertEqual(report["summary"]["prohibition_unverified"], 1)
+
     def test_scene_audit_exports_prohibition_ledger(self):
         report = audit_text(
             "第一章\n\n不得交出K-7789名单。\n\n他把K-7789名单交给记者。"

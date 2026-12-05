@@ -1,0 +1,68 @@
+{
+  "version": "1.26.0",
+  "description": "Synthetic regression cases for explicit stable-identity-attribute conflicts; not a real-novel accuracy estimate.",
+  "frozen_cases": [
+    {
+      "case_id": "IA01",
+      "text": "周师傅的身份证号是110101199001011234。\n周师傅的身份证号是110101199001011235。",
+      "gold": "IDENTITY_ATTRIBUTE_CONFLICT_CANDIDATE"
+    },
+    {
+      "case_id": "IA02",
+      "text": "王主任的出生日期是1980-01-02。\n王主任的出生日期是1980-01-02。",
+      "gold": "CONSISTENT_STABLE_ATTRIBUTE"
+    },
+    {
+      "case_id": "IA03",
+      "text": "陈医生的籍贯是广州。\n陈医生的籍贯是深圳。",
+      "gold": "IDENTITY_ATTRIBUTE_CONFLICT_CANDIDATE"
+    },
+    {
+      "case_id": "IA04",
+      "text": "赵队长的血型是A型。\n赵队长的血型是B型。",
+      "gold": "IDENTITY_ATTRIBUTE_CONFLICT_CANDIDATE"
+    },
+    {
+      "case_id": "IA05",
+      "text": "林老师的工号是T-104。\n林老师的工号是T-104。",
+      "gold": "CONSISTENT_STABLE_ATTRIBUTE"
+    },
+    {
+      "case_id": "IA06",
+      "text": "周师傅的身份证号是110101199001011234。\n王主任的身份证号是110101199001011235。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    },
+    {
+      "case_id": "IA07",
+      "text": "周师傅的出生日期是1970-03-04。\n周师傅的籍贯是成都。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    },
+    {
+      "case_id": "IA08",
+      "text": "灯亮了。\n门又关上。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "IAC01",
+      "text": "周师傅把文件交给王主任。\n周师傅作为接收者签字。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    },
+    {
+      "case_id": "IAC02",
+      "text": "王主任在第一场负责接收。\n王主任在第二场负责交付。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    },
+    {
+      "case_id": "IAC03",
+      "text": "周师傅的工号是A-17。\n老周的工号是B-22。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    },
+    {
+      "case_id": "IAC04",
+      "text": "周师傅的身份证号是110101199001011234。\n周师傅的职务变成了队长。",
+      "gold": "NO_COMPARABLE_IDENTITY_ATTRIBUTE"
+    }
+  ]
+}

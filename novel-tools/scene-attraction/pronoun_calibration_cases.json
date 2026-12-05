@@ -1,0 +1,216 @@
+{
+  "frozen_cases": [
+    {
+      "case_id": "P01",
+      "earlier_text": "周师傅走到门口。",
+      "later_text": "他刷卡进入。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P02",
+      "earlier_text": "王主任检查设备。",
+      "later_text": "他随后离开。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P03",
+      "earlier_text": "罗青主任站在大厅。",
+      "later_text": "他接到电话。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P04",
+      "earlier_text": "林医生打开病历。",
+      "later_text": "她随后签字。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P05",
+      "earlier_text": "周师傅（又称老周）在门口。",
+      "later_text": "他随后离开。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "explicit_alias"
+    },
+    {
+      "case_id": "P06",
+      "earlier_text": "老周（也叫周师傅）检查门锁。",
+      "later_text": "他发现异常。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "explicit_alias"
+    },
+    {
+      "case_id": "P07",
+      "earlier_text": "周师傅和王主任在大厅。",
+      "later_text": "他走进仓库。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "two_people"
+    },
+    {
+      "case_id": "P08",
+      "earlier_text": "林医生与陈经理交谈。",
+      "later_text": "她随后离开。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "two_people"
+    },
+    {
+      "case_id": "P09",
+      "earlier_text": "门突然开了。",
+      "later_text": "他走进房间。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "no_person"
+    },
+    {
+      "case_id": "P10",
+      "earlier_text": "设备被移动了。",
+      "later_text": "它随后停止工作。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "nonperson_no_anchor"
+    },
+    {
+      "case_id": "P11",
+      "earlier_text": "周师傅经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。",
+      "later_text": "他走进房间。",
+      "gold_status": "UNRESOLVED_TOO_DISTANT",
+      "category": "distant_person"
+    },
+    {
+      "case_id": "P12",
+      "earlier_text": "王主任在门口。",
+      "later_text": "王主任说：他会回来。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "same_name_in_prefix"
+    },
+    {
+      "case_id": "P13",
+      "earlier_text": "周师傅先到大厅。王主任随后进门。",
+      "later_text": "他坐下。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "two_people_nearby"
+    },
+    {
+      "case_id": "P14",
+      "earlier_text": "赵警官在现场。",
+      "later_text": "他开始调查。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P15",
+      "earlier_text": "陈经理签收文件。",
+      "later_text": "他随后打电话。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P16",
+      "earlier_text": "两名工作人员进入仓库。",
+      "later_text": "其随后检查设备。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "plural_not_supported"
+    },
+    {
+      "case_id": "P17",
+      "earlier_text": "周师傅在门口。",
+      "later_text": "对方随后离开。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "pronoun_variant"
+    },
+    {
+      "case_id": "P18",
+      "earlier_text": "林医生在病房。",
+      "later_text": "她随后接到来电。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "P19",
+      "earlier_text": "周师傅和王主任先后到场。",
+      "later_text": "其随后签收文件。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "possessive_ambiguous"
+    },
+    {
+      "case_id": "P20",
+      "earlier_text": "门口站着一人。",
+      "later_text": "那人随后离开。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "generic_person"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "Q01",
+      "earlier_text": "周师傅检查设备。",
+      "later_text": "他随后离开。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "short_gap"
+    },
+    {
+      "case_id": "Q02",
+      "earlier_text": "周师傅、王主任、林医生都在场。",
+      "later_text": "他接到电话。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "three_people"
+    },
+    {
+      "case_id": "Q03",
+      "earlier_text": "周师傅（又称老周）刚离开。",
+      "later_text": "老周说他会回来。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "alias_and_pronoun"
+    },
+    {
+      "case_id": "Q04",
+      "earlier_text": "陈警官站在门边。",
+      "later_text": "他打开门。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "Q05",
+      "earlier_text": "周师傅经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。经过走廊。",
+      "later_text": "他打开门。",
+      "gold_status": "UNRESOLVED_TOO_DISTANT",
+      "category": "distance_boundary"
+    },
+    {
+      "case_id": "Q06",
+      "earlier_text": "仓库里有两个人。",
+      "later_text": "他拿起文件。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "no_name"
+    },
+    {
+      "case_id": "Q07",
+      "earlier_text": "罗青主任查看监控。",
+      "later_text": "他发现记录异常。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "single_person"
+    },
+    {
+      "case_id": "Q08",
+      "earlier_text": "周师傅与王主任争论。",
+      "later_text": "对方离开了。",
+      "gold_status": "UNRESOLVED_MULTIPLE_ANTECEDENTS",
+      "category": "opponent_ambiguous"
+    },
+    {
+      "case_id": "Q09",
+      "earlier_text": "老周（也叫周师傅）到场。",
+      "later_text": "他随后签字。",
+      "gold_status": "RESOLVED_UNIQUE_LOCAL_ANTECEDENT",
+      "category": "alias"
+    },
+    {
+      "case_id": "Q10",
+      "earlier_text": "一台设备被拆开。",
+      "later_text": "它的编号无法辨认。",
+      "gold_status": "UNRESOLVED_NO_EXPLICIT_ANTECEDENT",
+      "category": "object_not_person"
+    }
+  ]
+}

@@ -1,0 +1,344 @@
+{
+  "corpus_version": "seed-1-plus-challenge-3",
+  "purpose": "Two-tier human-labelled synthetic benchmark: frozen regression gate plus exploratory challenge set. Labels describe supplied pairs, not literary quality. Challenge cases are synthetic hypotheses and need independent blind review before being treated as gold labels.",
+  "cases": [
+    {
+      "id": "P01_info_same_evidence_chain",
+      "expected_repeat": true,
+      "left": "调查员查明北岸仓库的交易流水来自假账本，编号A17与转运单吻合。",
+      "right": "审计组证实北岸仓库交易流水对应假账本，编号A17与转运单一致。",
+      "rationale": "同一信息增量：假账本、北岸仓库交易流水、编号A17和转运单互相印证。"
+    },
+    {
+      "id": "P02_resource_same_asset",
+      "expected_repeat": true,
+      "left": "商会拿到黑松矿区的采矿许可证，许可证编号K82归入周家名下。",
+      "right": "矿主夺回黑松矿区采矿许可证，许可证编号K82重新登记在周家名下。",
+      "rationale": "同一资源增量：同一矿区许可证及编号、归属变化。"
+    },
+    {
+      "id": "P03_info_same_identity_reveal",
+      "expected_repeat": true,
+      "left": "警方识破白鹭码头的假身份，确认船员证件编号M41属于失踪船长。",
+      "right": "港务局认出白鹭码头的伪造身份，证实船员证件编号M41对应失踪船长。",
+      "rationale": "同一信息增量：同一身份、证件编号与失踪船长关联。"
+    },
+    {
+      "id": "N01_info_different_objects",
+      "expected_repeat": false,
+      "left": "法医确认死者血型为AB型，骨骼旧伤来自十年前事故。",
+      "right": "考古队查明青铜鼎铸造年代为战国，铭文来自南方作坊。",
+      "rationale": "同属信息变化，但对象和结果不同。"
+    },
+    {
+      "id": "N02_same_person_place_different_risk",
+      "expected_repeat": false,
+      "left": "罗青陷入绝境，河西仓库的通道被爆炸碎石封死。",
+      "right": "罗青成功脱险，河西仓库的火势被消防队彻底扑灭。",
+      "rationale": "人物和地点相同，但风险变化方向与对象结果不同；仅共享人名地点不应判重复。"
+    },
+    {
+      "id": "N03_same_dimension_different_relationship",
+      "expected_repeat": false,
+      "left": "两家商会正式结盟，共同经营南港的粮食航线。",
+      "right": "兄弟二人决裂，分割祖宅和旧工厂的产权。",
+      "rationale": "都是关系维度变化，但关系对象与变化结果不同。"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "id": "X01_hidden_accounting_discovery",
+      "expected_repeat": true,
+      "left": "调查员查明甲账本存在一笔未登记的秘密转款，金额与内部审批单不符。",
+      "right": "审计员发现乙货单隐瞒了一笔未登记的秘密转款，金额与仓库签收单不符。",
+      "rationale": "挑战：对象从账本变为货单，但读者只获得同类的未登记转款异常信息；算法是否能越过对象词差异。"
+    },
+    {
+      "id": "X02_hidden_evidence_discovery",
+      "expected_repeat": true,
+      "left": "警方查明旧档案里有一份被抽走的证词，证词编号与封存目录不符。",
+      "right": "记者发现新录音中有一段被剪掉的供述，音频编号与备份清单不符。",
+      "rationale": "挑战：不同载体上重复获得“材料被篡改/缺失”的信息增量。"
+    },
+    {
+      "id": "X03_hidden_identity_discovery",
+      "expected_repeat": true,
+      "left": "调查组确认账本的签名并非财务主管本人，笔迹与授权样本不符。",
+      "right": "保安查明门禁记录不是值班经理刷卡，指纹与登记样本不符。",
+      "rationale": "挑战：不同身份载体上重复揭示记录归属造假。"
+    },
+    {
+      "id": "X04_hidden_resource_gain",
+      "expected_repeat": true,
+      "left": "商会拿到北区仓库的独家使用权，合同明确有效期为三年。",
+      "right": "车队获得南区码头的优先装卸权，协议明确有效期为三年。",
+      "rationale": "挑战：不同资源对象，但都是取得一项三年期独占/优先经营权。"
+    },
+    {
+      "id": "X05_hidden_risk_exposure",
+      "expected_repeat": true,
+      "left": "罗青身份暴露，匿名账户与他的真实姓名被警方关联。",
+      "right": "林岚行踪暴露，秘密住址与她的工作证号码被追查组关联。",
+      "rationale": "挑战：不同人物与信息对象，但都是隐匿身份/行踪被追查方关联。"
+    },
+    {
+      "id": "X06_hidden_relationship_break",
+      "expected_repeat": true,
+      "left": "两名合伙人正式决裂，双方撤销共同经营协议并停止分红。",
+      "right": "师徒二人彻底反目，双方解除共同项目授权并停止收益分配。",
+      "rationale": "挑战：关系对象不同，但都从合作关系转为终止合作和收益。"
+    },
+    {
+      "id": "X07_progressive_investigation",
+      "expected_repeat": false,
+      "left": "罗青查明账本的第一笔款项来自东港。",
+      "right": "罗青查明货单对应的船只在第三号码头停靠。",
+      "rationale": "连续调查：先确定资金来源，再确定船只停靠点，新增的是不同事实，不应只因都是调查发现而判重复。"
+    },
+    {
+      "id": "X08_progressive_cause_chain",
+      "expected_repeat": false,
+      "left": "调查员发现仓库门锁在凌晨被更换。",
+      "right": "调查员证实更换门锁的人使用了失窃的工牌。",
+      "rationale": "递进调查：后场解释前场发现的实施者身份，信息在累积而非重复。"
+    },
+    {
+      "id": "X09_progressive_timeline",
+      "expected_repeat": false,
+      "left": "记者查明死者最后一次通话发生在周二晚间。",
+      "right": "记者确认通话结束后手机在周三凌晨才重新开机。",
+      "rationale": "时间线递进：两个时间事实共同构成新时间链。"
+    },
+    {
+      "id": "X10_same_person_place_new_outcome",
+      "expected_repeat": false,
+      "left": "罗青在河西仓库发现东侧出口被封，决定改走屋顶。",
+      "right": "罗青在河西仓库找到失踪的运输清单，确认货物已转往南港。",
+      "rationale": "人物地点重复，但一个是逃生路径变化，一个是货物流向信息变化。"
+    },
+    {
+      "id": "X11_same_dimension_different_target",
+      "expected_repeat": false,
+      "left": "周家拿到黑松矿区的采矿许可证，开始开采北坡矿层。",
+      "right": "赵家拿到白石山的运输许可证，开始经营南线公路。",
+      "rationale": "同为资源获得，但资源对象、权利范围和后续用途不同。"
+    },
+    {
+      "id": "X12_same_surface_word_different_fact",
+      "expected_repeat": false,
+      "left": "警方查明账本上的数字被财务主管涂改，原始金额为八十万。",
+      "right": "警方查明账本被盗走，保险柜里只剩空白封皮。",
+      "rationale": "共享账本和查明等词，但一场揭示金额篡改，另一场揭示实物失窃。"
+    },
+    {
+      "id": "X13_hidden_fraud_discovery",
+      "expected_repeat": true,
+      "left": "调查组证实甲公司的采购单存在虚报数量，入库签收数量与申报数量对不上。",
+      "right": "审计员查明乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。",
+      "rationale": "隐性重复候选：两场均揭露业务凭证与实际记录不一致的造假事实；对象不同，信息增量类型相近。"
+    },
+    {
+      "id": "X14_hidden_location_exposure",
+      "expected_repeat": true,
+      "left": "警方确认秘密会面的地点已经泄露，监控拍到陌生车辆连续三晚停在附近。",
+      "right": "保密部门查明安全屋的位置已经暴露，门口摄像头记录到不明人员多次踩点。",
+      "rationale": "隐性重复候选：不同地点载体，但都是隐蔽据点被外部人员持续监视。"
+    },
+    {
+      "id": "X15_hidden_authority_gain",
+      "expected_repeat": true,
+      "left": "董事会授予林岚临时签字权，她可以独立批准五十万元以内的采购。",
+      "right": "理事会允许周启代行审批权，他可以单独签发五十万元以内的付款。",
+      "rationale": "隐性重复候选：人物与机构不同，但都是取得同额度的临时独立审批权限。"
+    },
+    {
+      "id": "X16_hidden_loss_of_access",
+      "expected_repeat": true,
+      "left": "系统管理员撤销了罗青的数据库权限，他再也无法读取客户档案。",
+      "right": "门禁中心冻结了林岚的实验室通行资格，她无法继续进入核心样本区。",
+      "rationale": "隐性重复候选：不同访问对象，但都是关键工作区域/系统访问权被撤销。"
+    },
+    {
+      "id": "X17_hidden_betrayal_reveal",
+      "expected_repeat": true,
+      "left": "同伴背叛了罗青，暗中把行动路线交给了追捕者。",
+      "right": "助手出卖了林岚，私下将撤离名单送到了敌对组织手中。",
+      "rationale": "隐性重复候选：关系对象不同，但都是内部人员向对手泄露行动机密。"
+    },
+    {
+      "id": "X18_hidden_danger_escalation",
+      "expected_repeat": true,
+      "left": "罗青被警方盯上，便衣已经掌握他的临时住址和车辆信息。",
+      "right": "林岚遭到安全部门追查，监控人员已经锁定她的落脚点和出行路线。",
+      "rationale": "隐性重复候选：不同人物和追查机构，但都是被追查方掌握行踪并形成现实追踪风险。"
+    },
+    {
+      "id": "X19_hidden_target_switch",
+      "expected_repeat": true,
+      "left": "罗青改变目标，不再寻找失踪的账本，转而追查销毁账本的人。",
+      "right": "林岚改了主意，放弃营救被扣押的证人，开始调查下令扣人的幕后者。",
+      "rationale": "隐性重复候选：表面任务不同，但都是从直接解决事件转为追查幕后责任人。"
+    },
+    {
+      "id": "X20_hidden_partnership_formation",
+      "expected_repeat": true,
+      "left": "两家商会正式结盟，共同承担南港航线的运输成本与风险。",
+      "right": "两支车队结成同盟，联合负责西线货运的费用和安全。",
+      "rationale": "隐性重复候选：不同组织与业务，但都是独立主体建立共同承担成本风险的合作关系。"
+    },
+    {
+      "id": "X21_hidden_threat_removed",
+      "expected_repeat": true,
+      "left": "仓库警报解除，巡逻队确认闯入者已经撤离，现场不再有即时威胁。",
+      "right": "列车危机解除，安保组确认可疑人员已被控制，车厢恢复安全状态。",
+      "rationale": "隐性重复候选：不同场景对象，但都是当前威胁被控制、即时危险消除。"
+    },
+    {
+      "id": "X22_progressive_financial_trace",
+      "expected_repeat": false,
+      "left": "调查员查明第一笔款项由东港分行汇出。",
+      "right": "调查员证实收款账户随后把钱转入一家空壳公司。",
+      "rationale": "递进调查：先定位汇出银行，再追踪下一跳账户，构成资金流向链。"
+    },
+    {
+      "id": "X23_progressive_forgery_chain",
+      "expected_repeat": false,
+      "left": "鉴定师发现合同上的印章是伪造的。",
+      "right": "警方查明伪造印章来自三个月前失窃的刻章机。",
+      "rationale": "递进调查：从文件伪造推进到工具来源，后者增加了新的溯源事实。"
+    },
+    {
+      "id": "X24_progressive_motive_reveal",
+      "expected_repeat": false,
+      "left": "记者确认董事长在会议前收到了匿名威胁信。",
+      "right": "记者进一步查明威胁信是由董事长的私人律师寄出。",
+      "rationale": "递进调查：先发现威胁存在，再确认寄件者身份，信息逐层具体化。"
+    },
+    {
+      "id": "X25_same_dimension_new_resource",
+      "expected_repeat": false,
+      "left": "车队拿到南港三号码头的夜间装卸时段。",
+      "right": "车队获得北区仓库的货物临时保管资格。",
+      "rationale": "同属资源获得，但一个是时段使用权，一个是货物保管资格，权利类型和用途不同。"
+    },
+    {
+      "id": "X26_same_risk_dimension_opposite_direction",
+      "expected_repeat": false,
+      "left": "罗青身份暴露，警方已经掌握他的真实姓名。",
+      "right": "林岚成功脱险，追捕人员失去了她的行踪。",
+      "rationale": "风险维度相同但变化方向相反，一个风险升高，一个风险解除。"
+    },
+    {
+      "id": "X27_same_relationship_dimension_opposite_direction",
+      "expected_repeat": false,
+      "left": "两名合伙人决裂，停止共享账户并解除合作协议。",
+      "right": "两名竞争者开始信任彼此，决定共享情报并联合行动。",
+      "rationale": "关系维度相同，但一场终止合作、一场建立合作，关系变化方向相反。"
+    },
+    {
+      "id": "X28_same_information_type_distinct_facts",
+      "expected_repeat": false,
+      "left": "法医查明死者的真实死亡时间是周二凌晨。",
+      "right": "鉴定师确认古画的真实作者是陈氏第三代传人。",
+      "rationale": "都是查明真相，但事实对象完全不同，不能只按“信息揭露”主题归为重复。"
+    },
+    {
+      "id": "X29_same_person_new_goal_and_resource",
+      "expected_repeat": false,
+      "left": "罗青改变目标，决定先找到失踪的妹妹。",
+      "right": "罗青拿到一辆越野车，获得穿越山路的交通资源。",
+      "rationale": "人物相同但状态变化维度不同：目标转向与资源获得，不是同类增量。"
+    },
+    {
+      "id": "X30_same_surface_action_different_state",
+      "expected_repeat": false,
+      "left": "林岚交出实验室钥匙，主动放弃核心区域的进入权限。",
+      "right": "周启交出完整报告，把调查结果提交给监察委员会。",
+      "rationale": "共享“交出”表面动作，但一场是资源/权限让渡，另一场是信息提交；不能只凭动作词判重复。"
+    },
+    {
+      "id": "X31_negated_access_revocation",
+      "expected_repeat": false,
+      "left": "董事会撤销林岚的数据库权限的提案尚未通过，现有权限仍然有效。",
+      "right": "系统管理员撤销了罗青的数据库权限，他无法读取客户档案。",
+      "rationale": "对抗负例：同一权限撤销类别，但左场景明确是未通过的提案。"
+    },
+    {
+      "id": "X32_unexposed_safehouse",
+      "expected_repeat": false,
+      "left": "安全屋的位置尚未暴露，外部人员仍不知道具体地址。",
+      "right": "保密部门确认安全屋的位置已经暴露，门口摄像头拍到踩点者。",
+      "rationale": "对抗负例：左场景明确否认地点暴露，不能仅凭同类词面命中。"
+    },
+    {
+      "id": "X33_unconfirmed_fraud_rumour",
+      "expected_repeat": false,
+      "left": "甲账本存在重复报销的说法尚未证实，初步核对没有发现差额。",
+      "right": "乙公司的付款凭证存在重复报销，财务入账金额与实际付款对不上。",
+      "rationale": "对抗负例：左场景是未经证实的说法，不是已确认的账目异常。"
+    },
+    {
+      "id": "X34_no_evidence_tampering",
+      "expected_repeat": false,
+      "left": "旧档案并未被篡改，所谓缺页只是装订错误。",
+      "right": "新档案遭到篡改，关键证词被抽走。",
+      "rationale": "对抗负例：左场景明确否认档案篡改。"
+    },
+    {
+      "id": "X35_false_identity_claim_denied",
+      "expected_repeat": false,
+      "left": "门禁记录并非值班经理刷卡的说法不成立，录像证实本人到场。",
+      "right": "门禁记录不是值班经理刷卡，指纹对应外包人员。",
+      "rationale": "对抗负例：左场景明确否认冒用身份的说法。"
+    },
+    {
+      "id": "X36_alliance_only_discussed",
+      "expected_repeat": false,
+      "left": "两家商会没有正式结盟，只是在会上讨论了合作可能。",
+      "right": "两支车队正式结盟，共同承担西线货运成本与风险。",
+      "rationale": "对抗负例：左场景只有讨论，没有结盟。"
+    },
+    {
+      "id": "X37_betrayal_rumour_disproved",
+      "expected_repeat": false,
+      "left": "所谓背叛罗青、把路线交给追捕者的传闻已经被证伪。",
+      "right": "助手出卖了林岚，将撤离名单送到敌对组织手中。",
+      "rationale": "对抗负例：左场景是已被证伪的背叛传闻。"
+    },
+    {
+      "id": "X38_hypothetical_goal_switch",
+      "expected_repeat": false,
+      "left": "如果不再寻找失踪者，就转而追查幕后者；但目前营救仍是首要任务。",
+      "right": "罗青不再寻找失踪账本，转而追查销毁账本的人。",
+      "rationale": "对抗负例：左场景是假设条件，人物实际目标没有切换。"
+    },
+    {
+      "id": "X39_proposed_authority_grant",
+      "expected_repeat": false,
+      "left": "董事会拟授予林岚临时签字权，方案尚未通过。",
+      "right": "理事会授予周启临时签字权，可以独立批准采购。",
+      "rationale": "对抗负例：左场景只是拟议授权，尚未通过。"
+    },
+    {
+      "id": "X40_conditional_threat_removal",
+      "expected_repeat": false,
+      "left": "只有警报解除，巡逻队才会确认现场安全；现在入侵者仍在楼内。",
+      "right": "仓库警报解除，闯入者已经撤离，现场不再有即时威胁。",
+      "rationale": "对抗负例：左场景描述解除警报的条件，不是威胁已解除。"
+    },
+    {
+      "id": "X41_termination_proposal_only",
+      "expected_repeat": false,
+      "left": "撤销共同经营协议只是对方提出的条件，双方尚未决裂，协议仍有效。",
+      "right": "双方正式决裂，撤销共同经营协议并停止分红。",
+      "rationale": "对抗负例：左场景只是提出条件，合作关系尚未终止。"
+    },
+    {
+      "id": "X42_possible_tracking_not_actual",
+      "expected_repeat": false,
+      "left": "罗青可能被警方盯上，但目前警方尚未掌握他的住址。",
+      "right": "林岚被警方盯上，警方掌握她的临时住址和车辆信息。",
+      "rationale": "对抗负例：左场景是可能性，不是已经形成的追踪风险。"
+    }
+  ]
+}

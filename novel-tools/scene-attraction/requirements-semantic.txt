@@ -1,0 +1,2 @@
+# Optional local semantic matching; model weights are separate and must be present locally.
+sentence-transformers>=3.0

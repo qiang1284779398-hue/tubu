@@ -1,0 +1,92 @@
+{
+  "version": "1.24.0",
+  "description": "Synthetic regression cases for explicit event-role constraints; not a real-novel accuracy estimate.",
+  "frozen_cases": [
+    {
+      "case_id": "ER01",
+      "earlier_text": "周师傅把卡交给王主任。",
+      "later_text": "作为接收者，他随后签字。",
+      "gold": "resolved_unique"
+    },
+    {
+      "case_id": "ER02",
+      "earlier_text": "周师傅把卡交给王主任。",
+      "later_text": "作为交付者，他随后离开。",
+      "gold": "resolved_unique"
+    },
+    {
+      "case_id": "ER03",
+      "earlier_text": "周师傅将文件递给王主任。",
+      "later_text": "他随后签字。",
+      "gold": "unresolved_role_conflict"
+    },
+    {
+      "case_id": "ER04",
+      "earlier_text": "周师傅和王主任都在门口。",
+      "later_text": "他刷卡进入。",
+      "gold": "unresolved_ambiguous"
+    },
+    {
+      "case_id": "ER05",
+      "earlier_text": "门口的灯忽然熄灭。",
+      "later_text": "他随后刷卡进入。",
+      "gold": "unresolved_no_role_evidence"
+    },
+    {
+      "case_id": "ER06",
+      "earlier_text": "周师傅走到门口。",
+      "later_text": "他随后刷卡进入。",
+      "gold": "resolved_unique"
+    },
+    {
+      "case_id": "ER07",
+      "earlier_text": "周师傅把文件递给王主任。",
+      "later_text": "作为接收者，他签收文件。",
+      "gold": "resolved_unique"
+    },
+    {
+      "case_id": "ER08",
+      "earlier_text": "周师傅把文件递给王主任。",
+      "later_text": "作为交付者，他确认文件已送达。",
+      "gold": "resolved_unique"
+    }
+  ],
+  "challenge_cases": [
+    {
+      "case_id": "ERC01",
+      "earlier_text": "周师傅把卡交给王主任。",
+      "later_text": "他刷卡进入。",
+      "gold": "unresolved_role_conflict"
+    },
+    {
+      "case_id": "ERC02",
+      "earlier_text": "王主任把钥匙交给周师傅。",
+      "later_text": "作为接收者，他打开门。",
+      "gold": "resolved_unique"
+    },
+    {
+      "case_id": "ERC03",
+      "earlier_text": "周师傅和王主任在仓库。",
+      "later_text": "他拿走文件。",
+      "gold": "unresolved_ambiguous"
+    },
+    {
+      "case_id": "ERC04",
+      "earlier_text": "空荡荡的走廊里只有一盏灯。",
+      "later_text": "他签字离开。",
+      "gold": "unresolved_no_role_evidence"
+    },
+    {
+      "case_id": "ERC05",
+      "earlier_text": "周师傅作为交付者把卡交给王主任。",
+      "later_text": "他随后签字。",
+      "gold": "unresolved_role_conflict"
+    },
+    {
+      "case_id": "ERC06",
+      "earlier_text": "周师傅把卡交给王主任。",
+      "later_text": "接收者已经到场，他随后签字。",
+      "gold": "unresolved_role_conflict"
+    }
+  ]
+}

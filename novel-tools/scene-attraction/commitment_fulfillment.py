@@ -79,7 +79,9 @@ def _commitment_is_asserted(clause, match):
         return False
     if re.search(r"(?:没有|并未|没|拒绝|否认).{0,8}$", prefix):
         return False
-    if re.search(r"(?:如果|假如|可能|或许|打算|准备|计划|提议|建议|希望|想要|据说|据称|传闻|声称)$", prefix):
+    if re.search(r"(?:如果|假如|倘若|可能|或许|打算|准备|计划|提议|建议|希望|想要|据说|据称|传闻|声称).{0,16}$", prefix):
+        return False
+    if re.search(r"(?:违背|不守|没有兑现|未兑现|拒不履行)$", prefix):
         return False
     return True
 

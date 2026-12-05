@@ -89,24 +89,121 @@ def _target_signature(clause, action_match, action_class):
     return tokens, strong_keys
 
 
+EXCEPTION_PREFIX_RE = re.compile(
+    r"除非(?P<condition>[^，,；。！？]{2,48}?)(?:，|,|；|否则|不然|要不然)"
+)
+EXCEPTION_SUFFIX_RE = re.compile(
+    r"(?:，|,|；)\s*除非(?P<condition>[^，,；。！？]{2,48})$"
+)
+CONDITION_ADV_SUFFIX_RE = re.compile(
+    r"(?:此前|事先|已经|早已|曾经|先前|先|主动|再次|确实|真的|仍然|继续|提前|那么|就)+$"
+)
+CONDITION_NEGATION_RE = re.compile(r"(?:并未|没有|没|未曾|不曾|从未|未能|尚未).{0,10}$")
+CONDITION_ACTOR_STOP = {"如果", "假如", "倘若", "除非", "只有", "否则", "那么", "而且", "因为", "所以"}
+
+
+def _extract_exception_condition(clause):
+    """Extract one explicit 'unless ... otherwise ...' exception condition."""
+    match = EXCEPTION_PREFIX_RE.search(clause)
+    placement = "prefix"
+    if not match:
+        match = EXCEPTION_SUFFIX_RE.search(clause)
+        placement = "suffix"
+    if not match:
+        return None
+    condition = match.group("condition").strip()
+    if not condition or len(condition) > 48:
+        return {
+            "kind": "exception",
+            "text": condition[:80],
+            "placement": placement,
+            "action_class": None,
+            "action_trigger": None,
+            "actor_anchor": None,
+            "parse_status": "CONDITION_UNRESOLVED",
+        }
+    matches = _action_matches(condition)
+    if not matches:
+        return {
+            "kind": "exception",
+            "text": condition,
+            "placement": placement,
+            "action_class": None,
+            "action_trigger": None,
+            "actor_anchor": None,
+            "parse_status": "CONDITION_UNRESOLVED",
+        }
+    condition_action = matches[-1]
+    prefix = condition[:condition_action[0]]
+    prefix = re.sub(r"^(?:如果|假如|倘若|若是|除非|只有|即使|一旦)", "", prefix)
+    prefix = CONDITION_ADV_SUFFIX_RE.sub("", prefix).strip()
+    # Keep a short explicit subject anchor; do not infer aliases or resolve pronouns.
+    actor = None
+    explicit = re.findall(r"(?:对方|双方|甲方|乙方|他|她|他们|她们|我方|你方|本人|[A-Za-z][A-Za-z0-9_-]{2,}|[\u4e00-\u9fff]{2,6})", prefix)
+    for candidate in reversed(explicit):
+        if candidate not in CONDITION_ACTOR_STOP and candidate not in OBJECT_STOP:
+            actor = candidate
+            break
+    if not actor and prefix in {"我", "你", "他", "她"}:
+        actor = prefix
+    return {
+        "kind": "exception",
+        "text": condition,
+        "placement": placement,
+        "action_class": condition_action[1],
+        "action_trigger": condition_action[2],
+        "actor_anchor": actor,
+        "parse_status": "PARSED" if actor else "CONDITION_UNRESOLVED",
+    }
+
+
 def _is_prohibition_clause(clause, action_match):
-    start, _, _, _ = action_match
+    start = action_match[0]
     for marker in PROHIBITION_RE.finditer(clause):
-        # The marker must be close to the prohibited verb. This also supports
-        # object-first forms such as "名单不得交出".
-        if abs(start - marker.end()) > 24 and not (marker.start() <= start and start - marker.end() <= 24):
+        # A rule marker must precede the prohibited action. This prevents the
+        # action inside "除非对方先泄密" from being mistaken for the forbidden act.
+        if marker.end() > start or start - marker.end() > 24:
             continue
         prefix = clause[max(0, marker.start() - 18):marker.start()]
         if REPORTED_RE.search(prefix) or HYPOTHETICAL_RE.search(prefix):
             continue
         if NEGATED_LEAD_RE.search(prefix):
             continue
-        # "不得不泄露" means compulsion, not a prohibition.
         if clause[marker.end():].startswith("不"):
             continue
         return marker
     return None
 
+
+def _condition_evidence(condition, clause):
+    """Return explicit same-actor condition truth/falsity, else unresolved."""
+    if not condition or condition.get("parse_status") != "PARSED":
+        return None
+    actor = condition.get("actor_anchor")
+    if not actor or actor not in clause:
+        return None
+    if REPORTED_RE.search(clause) or HYPOTHETICAL_RE.search(clause):
+        return None
+    matches = [
+        item for item in _action_matches(clause)
+        if item[1] == condition.get("action_class")
+    ]
+    if not matches:
+        return None
+    match = matches[0]
+    prefix = clause[max(0, match[0] - 14):match[0]]
+    if CONDITION_NEGATION_RE.search(prefix):
+        status = "EXCEPTION_CONDITION_NOT_MET_CANDIDATE"
+    else:
+        status = "EXCEPTION_CONDITION_MET_CANDIDATE"
+    return {
+        "status": status,
+        "actor_anchor": actor,
+        "action_class": condition.get("action_class"),
+        "trigger": match[2],
+        "quote": clause[:220],
+        "position": match[0],
+    }
 
 def _later_event_status(clause, action_match):
     start, action_class, trigger, end = action_match
@@ -142,7 +239,7 @@ def _same_target(origin_clause, origin_match, later_clause, later_match):
 
 
 def audit_scene_prohibitions(paragraphs):
-    """Return same-scene prohibition and later-violation candidates."""
+    """Return same-scene prohibition, exception-condition, and violation candidates."""
     paragraphs = [str(value) for value in paragraphs]
     ordered = []
     for paragraph_index, paragraph in enumerate(paragraphs):
@@ -151,23 +248,33 @@ def audit_scene_prohibitions(paragraphs):
 
     rows = []
     for origin_pos, (origin_paragraph, origin_clause_index, origin_clause) in enumerate(ordered):
-        for origin_match in _action_matches(origin_clause):
+        origin_matches = _action_matches(origin_clause)
+        for origin_match in origin_matches:
             marker = _is_prohibition_clause(origin_clause, origin_match)
             if not marker:
                 continue
+            exception_condition = _extract_exception_condition(origin_clause)
             origin_targets, _ = _target_signature(origin_clause, origin_match, origin_match[1])
             if not origin_targets:
-                # Exact IDs / amounts may still bind an object.
                 binding_self = binding_compatibility(origin_clause, origin_clause)
                 if not binding_self.get("left_binding_keys"):
-                    status = "PROHIBITION_TARGET_UNRESOLVED"
+                    target_status = "PROHIBITION_TARGET_UNRESOLVED"
                 else:
-                    status = "PROHIBITION_WITH_STRONG_OBJECT_KEY"
+                    target_status = "PROHIBITION_WITH_STRONG_OBJECT_KEY"
             else:
-                status = "PROHIBITION_REGISTERED"
+                target_status = "PROHIBITION_REGISTERED"
 
-            events = []
+            condition_timeline = []
+            action_events = []
             for later_paragraph, later_clause_index, later_clause in ordered[origin_pos + 1:]:
+                condition_event = _condition_evidence(exception_condition, later_clause)
+                if condition_event:
+                    condition_timeline.append({
+                        "paragraph": later_paragraph,
+                        "clause": later_clause_index,
+                        **condition_event,
+                    })
+
                 for later_match in _action_matches(later_clause):
                     if later_match[1] != origin_match[1]:
                         continue
@@ -179,26 +286,56 @@ def audit_scene_prohibitions(paragraphs):
                     )
                     if not compatible:
                         continue
-                    events.append({
+
+                    event_position = (later_paragraph, later_clause_index, later_match[0])
+                    prior_conditions = [
+                        item for item in condition_timeline
+                        if (item["paragraph"], item["clause"], item["position"]) < event_position
+                    ]
+                    latest_condition_before = prior_conditions[-1] if prior_conditions else None
+                    later_conditions = [
+                        item for item in condition_timeline
+                        if (item["paragraph"], item["clause"], item["position"]) > event_position
+                    ]
+                    condition_state = (
+                        latest_condition_before["status"] if latest_condition_before
+                        else "CONDITION_UNRESOLVED"
+                    )
+                    if exception_condition:
+                        if condition_state == "EXCEPTION_CONDITION_MET_CANDIDATE":
+                            final_event_status = "EXCEPTION_APPLIES_CANDIDATE"
+                        elif condition_state == "EXCEPTION_CONDITION_NOT_MET_CANDIDATE":
+                            final_event_status = event_status
+                        elif event_status == "PROHIBITION_VIOLATION_EVENT_CANDIDATE":
+                            final_event_status = "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE"
+                        else:
+                            final_event_status = event_status
+                    else:
+                        final_event_status = event_status
+
+                    action_events.append({
                         "paragraph": later_paragraph,
                         "clause": later_clause_index,
-                        "status": event_status,
+                        "status": final_event_status,
+                        "underlying_action_status": event_status,
                         "action_class": later_match[1],
                         "trigger": later_match[2],
                         "quote": later_clause[:220],
                         "shared_target_tokens": shared,
                         "object_binding": binding,
                         "binding_strength": binding_strength,
+                        "exception_condition_state_before_act": condition_state,
+                        "exception_condition_evidence_before_act": latest_condition_before,
+                        "exception_condition_met_only_after_act": bool(later_conditions) and
+                            later_conditions[-1]["status"] == "EXCEPTION_CONDITION_MET_CANDIDATE",
                         "coercion_note": COERCION_NOTE if event_status == "PROHIBITION_ACT_COERCED_CANDIDATE" else None,
                     })
 
-            latest = events[-1] if events else None
+            latest = action_events[-1] if action_events else None
             if latest:
                 row_status = latest["status"]
-            elif status == "PROHIBITION_TARGET_UNRESOLVED":
-                row_status = status
-            elif status == "PROHIBITION_WITH_STRONG_OBJECT_KEY":
-                row_status = "PROHIBITION_WITHOUT_LATER_EVIDENCE"
+            elif target_status == "PROHIBITION_TARGET_UNRESOLVED":
+                row_status = target_status
             else:
                 row_status = "PROHIBITION_WITHOUT_LATER_EVIDENCE"
             rows.append({
@@ -209,8 +346,10 @@ def audit_scene_prohibitions(paragraphs):
                 "action_trigger": origin_match[2],
                 "prohibition_quote": origin_clause[:220],
                 "target_tokens": sorted(origin_targets)[:8],
+                "exception_condition": exception_condition,
+                "exception_condition_timeline": condition_timeline,
                 "status": row_status,
-                "later_evidence": events,
+                "later_evidence": action_events,
                 "latest_evidence": latest,
                 "scope": "same_scene_only",
                 "actor_identity_resolved": False,
@@ -227,15 +366,18 @@ def audit_scene_prohibitions(paragraphs):
         "candidate_count": len(rows),
         "status_counts": counts,
         "prohibitions": rows,
-        "policy": "explicit_prohibition_plus_later_same_action_and_same_target_candidate",
+        "policy": "explicit_prohibition_plus_same_scene_target_and_ordered_exception_condition_evidence",
         "limitations": [
             "only_explicit_prohibition_markers_and_three_supported_action_classes_are_checked",
+            "only_unless_otherwise_exception_patterns_are_parsed; other condition grammar remains unresolved",
+            "condition_matching_requires_an_explicit_same-surface_actor_and_action; no alias_or_pronoun_resolution",
             "target_matching_uses_exact_keys_or_local_lexical_object_tokens_not_entity_resolution",
             "actor_identity_and_intent_are_not_resolved",
-            "coercion_is_recorded_as_context_not_automatically_treated_as_compliance_or_exemption",
+            "condition_met_after_act_does_not_retroactively_exempt_the_earlier_act",
             "no_later_evidence_is_unverified_not_proof_of_compliance",
             "attempted_or_blocked_acts_are_separate_from_completed_violation_candidates",
             "same_scene_only_no_cross_scene_persistence",
             "never_changes_scene_status_automatically",
         ],
     }
+

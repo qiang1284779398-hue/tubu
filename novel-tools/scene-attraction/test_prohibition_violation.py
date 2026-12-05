@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import unittest
 
-from prohibition_violation import audit_scene_prohibitions
+from prohibition_violation import audit_scene_prohibitions, _calendar_anchor_before
 from scene_attraction import audit_text
 
 
@@ -509,6 +509,77 @@ class SceneProhibitionTests(unittest.TestCase):
             first_scene["prohibition_violation"]["prohibitions"][0]["status"],
             "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE",
         )
+
+    def test_explicit_calendar_correction_supersedes_conflicting_prior_anchor(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "更正：今天是2026年12月6日。",
+            "明天，对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["calendar_anchor"], "2026-12-06")
+        detail = evidence["temporal_scope_detail"]
+        self.assertTrue(detail["calendar_anchor_correction_applied"])
+        self.assertEqual(
+            detail["calendar_anchor_correction_history"][-1]["replacement_date"],
+            "2026-12-06",
+        )
+
+    def test_invalid_calendar_correction_blocks_stale_anchor_fallback(self):
+        ordered = [
+            (1, 1, "今天是2026年12月5日"),
+            (2, 1, "更正：今天是2026年2月30日"),
+        ]
+        anchor = _calendar_anchor_before(ordered, len(ordered))
+        self.assertEqual(anchor["status"], "INVALID")
+        self.assertEqual(anchor["reason"], "invalid_prior_explicit_calendar_anchor")
+
+    def test_later_valid_correction_recovers_from_invalid_anchor(self):
+        ordered = [
+            (1, 1, "今天是2026年12月5日"),
+            (2, 1, "更正：今天是2026年2月30日"),
+            (3, 1, "再次更正：今天是2026年12月6日"),
+        ]
+        anchor = _calendar_anchor_before(ordered, len(ordered))
+        self.assertEqual(anchor["status"], "RESOLVED")
+        self.assertEqual(anchor["date_iso"], "2026-12-06")
+        self.assertTrue(anchor["correction_applied"])
+
+    def test_uncorrected_distinct_calendar_anchors_still_conflict(self):
+        ordered = [
+            (1, 1, "今天是2026年12月5日"),
+            (2, 1, "当前日期是2026年12月7日"),
+        ]
+        anchor = _calendar_anchor_before(ordered, len(ordered))
+        self.assertEqual(anchor["status"], "CONFLICT")
+
+    def test_relative_and_absolute_event_dates_must_agree(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "明天（2026年12月7日），对方先泄密K-7789名单。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(
+            row["status"],
+            "CONDITIONAL_RULE_ACT_WITH_UNRESOLVED_EXCEPTION_CANDIDATE",
+        )
+        self.assertEqual(row["exception_condition_timeline"], [])
+
+    def test_correction_after_condition_event_does_not_rewrite_earlier_event(self):
+        row = self._audit([
+            "除非对方明天先泄密K-7789名单，否则绝不公开K-7789名单。",
+            "今天是2026年12月5日。",
+            "明天，对方先泄密K-7789名单。",
+            "更正：今天是2026年12月6日。",
+            "我公开K-7789名单。",
+        ])["prohibitions"][0]
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        evidence = row["exception_condition_timeline"][0]
+        self.assertEqual(evidence["temporal_scope_detail"]["calendar_anchor"], "2026-12-05")
 
     def test_weekday_and_month_end_scopes_remain_unresolved(self):
         for scope in ("下周五前", "月底前"):

@@ -140,16 +140,34 @@ def _absolute_date_mentions(text):
     return found
 
 
-def _calendar_anchor_mentions(text):
-    """Find dates explicitly labelled as the scene's current calendar date."""
+CALENDAR_CORRECTION_RE = re.compile(
+    r"(?:更正|纠正|修正|改为|改成|应为|实际(?:是|为|应为)|不对|准确地说|"
+    r"更准确地说|说错了|记错了|日期错了|时间错了)"
+)
+
+
+def _is_calendar_correction(text, date_start):
+    """Only an explicit, nearby correction marker may supersede prior anchors."""
+    prefix = str(text or "")[max(0, date_start - 48):date_start]
+    matches = list(CALENDAR_CORRECTION_RE.finditer(prefix))
+    if not matches:
+        return False
+    tail = prefix[matches[-1].end():]
+    return len(tail) <= 24 and not re.search(r"[。！？；]", tail)
+
+
+def _calendar_anchor_claims(text):
+    """Find valid and invalid explicit calendar-date anchor claims."""
     value = str(text or "")
     found = []
     for match in ABSOLUTE_DATE_RE.finditer(value):
         prefix = value[max(0, match.start() - 20):match.start()]
         suffix = value[match.end():match.end() + 12]
+        correction = _is_calendar_correction(value, match.start())
         if not (
             CALENDAR_ANCHOR_PREFIX_RE.search(prefix)
             or CALENDAR_ANCHOR_SUFFIX_RE.match(suffix)
+            or correction
         ):
             continue
         try:
@@ -158,43 +176,115 @@ def _calendar_anchor_mentions(text):
                 int(match.group("month")),
                 int(match.group("day")),
             )
+            invalid_reason = None
         except ValueError:
-            continue
-        found.append((calendar_date, match.start(), match.end()))
+            calendar_date = None
+            invalid_reason = "invalid_calendar_date"
+        found.append({
+            "date": calendar_date,
+            "invalid_reason": invalid_reason,
+            "position": match.start(),
+            "end": match.end(),
+            "correction": correction,
+            "quote": value[:160],
+        })
     return found
 
 
+def _calendar_anchor_mentions(text):
+    """Compatibility helper returning only valid explicitly labelled dates."""
+    return [
+        (item["date"], item["position"], item["end"])
+        for item in _calendar_anchor_claims(text)
+        if item["date"] is not None
+    ]
+
+
 def _calendar_anchor_before(ordered, before_index):
-    """Use only explicit same-scene calendar anchors in earlier clauses."""
-    anchors = []
+    """Resolve prior same-scene date anchors, honoring explicit corrections only."""
+    active = []
+    history = []
+    corrections = []
     for paragraph, clause_index, clause in ordered[:before_index]:
-        for value, start, end in _calendar_anchor_mentions(clause):
-            anchors.append({
-                "date": value,
+        for claim in _calendar_anchor_claims(clause):
+            item = {
+                "date": claim["date"],
+                "date_iso": claim["date"].isoformat() if claim["date"] else None,
+                "invalid_reason": claim["invalid_reason"],
                 "paragraph": paragraph,
                 "clause": clause_index,
-                "quote": clause[:160],
-                "position": start,
-            })
-    distinct_dates = {item["date"] for item in anchors}
-    if not anchors:
-        return {"status": "MISSING", "reason": "no_prior_explicit_scene_calendar_anchor"}
+                "position": claim["position"],
+                "quote": claim["quote"],
+                "correction": claim["correction"],
+            }
+            history.append(item)
+            if claim["correction"]:
+                corrections.append({
+                    "paragraph": paragraph,
+                    "clause": clause_index,
+                    "superseded": [
+                        {
+                            "date_iso": old["date_iso"],
+                            "paragraph": old["paragraph"],
+                            "clause": old["clause"],
+                            "quote": old["quote"],
+                        }
+                        for old in active
+                    ],
+                    "replacement_date": item["date_iso"],
+                    "replacement_invalid": item["date_iso"] is None,
+                    "quote": item["quote"],
+                })
+                active = [item]
+            else:
+                active.append(item)
+
+    if not active:
+        return {
+            "status": "MISSING",
+            "reason": "no_prior_explicit_scene_calendar_anchor",
+            "anchor_history": history,
+        }
+
+    invalid = [item for item in active if item["date"] is None]
+    if invalid:
+        return {
+            "status": "INVALID",
+            "reason": "invalid_prior_explicit_calendar_anchor",
+            "invalid_anchor_claims": [
+                {
+                    "paragraph": item["paragraph"],
+                    "clause": item["clause"],
+                    "quote": item["quote"],
+                }
+                for item in invalid
+            ],
+            "anchor_history": history,
+            "correction_history": corrections,
+        }
+
+    distinct_dates = {item["date"] for item in active}
     if len(distinct_dates) != 1:
         return {
             "status": "CONFLICT",
-            "reason": "multiple_distinct_prior_calendar_anchors",
+            "reason": "multiple_distinct_prior_calendar_anchors_without_explicit_correction",
             "dates": sorted(value.isoformat() for value in distinct_dates),
+            "anchor_history": history,
+            "correction_history": corrections,
         }
-    latest = anchors[-1]
+
+    latest = active[-1]
     return {
         "status": "RESOLVED",
         "date": latest["date"],
-        "date_iso": latest["date"].isoformat(),
+        "date_iso": latest["date_iso"],
         "source_paragraph": latest["paragraph"],
         "source_clause": latest["clause"],
         "source_quote": latest["quote"],
+        "correction_applied": bool(corrections),
+        "anchor_history": history,
+        "correction_history": corrections,
     }
-
 
 def _parse_day_count(value):
     if value.isdigit():
@@ -237,7 +327,11 @@ def _relative_event_dates(text, calendar_anchor):
     if not matches:
         return [], None
     if not calendar_anchor or calendar_anchor.get("status") != "RESOLVED":
-        return [], "relative_event_date_requires_prior_calendar_anchor"
+        reason = (
+            calendar_anchor.get("reason")
+            if calendar_anchor else "no_prior_explicit_scene_calendar_anchor"
+        )
+        return [], reason or "relative_event_date_requires_resolved_calendar_anchor"
     dates = []
     for match in matches:
         offset = _relative_offset(match.group("base"))
@@ -372,6 +466,12 @@ def _validate_temporal_scope(condition_text, evidence_clause, calendar_anchor=No
             "clause": calendar_anchor.get("source_clause"),
             "quote": calendar_anchor.get("source_quote"),
         }
+        detail["calendar_anchor_correction_applied"] = bool(
+            calendar_anchor.get("correction_applied")
+        )
+        detail["calendar_anchor_correction_history"] = calendar_anchor.get(
+            "correction_history", []
+        )
     return (
         "TEMPORAL_SCOPE_VALID" if valid else "TEMPORAL_SCOPE_OUTSIDE",
         detail,
@@ -834,7 +934,7 @@ def audit_scene_prohibitions(paragraphs):
             "each condition atom requires a local same-surface actor/action link; no alias or pronoun resolution",
             "an explicitly named condition object must match the same exact identifier/amount/quoted-object keys in evidence",
             "explicit object anchors must match; absolute dates are compared on the calendar, while relative day scopes require one prior same-scene explicit calendar anchor",
-            "weekday and month-end expressions remain unresolved; a later or conflicting calendar anchor is never borrowed backward",
+            "weekday and month-end expressions remain unresolved; conflicting anchors stay unresolved unless a nearby explicit correction supersedes them, and invalid anchors block stale-date fallback",
             "condition scope is not broadened to another actor, object, or time window; unparsed scope stays unresolved",
             "target matching uses exact keys or local lexical object tokens, not entity resolution",
             "actor identity and intent are not resolved",

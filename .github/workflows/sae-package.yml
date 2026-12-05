@@ -13,14 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build standalone ZIP
+      - name: Verify package files
         run: |
-          mkdir -p dist
-          zip -r dist/SAE-v1.40.0-standalone.zip novel-tools/scene-attraction \
-            -x '*/__pycache__/*' '*.pyc' '*/.pytest_cache/*'
+          test -f novel-tools/scene-attraction/scene_attraction.py
+          test -f novel-tools/scene-attraction/README.md
       - uses: actions/upload-artifact@v4
         with:
           name: SAE-v1.40.0-standalone
-          path: dist/SAE-v1.40.0-standalone.zip
+          path: novel-tools/scene-attraction/
           if-no-files-found: error
           retention-days: 30

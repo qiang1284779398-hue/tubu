@@ -626,7 +626,7 @@ class SceneProhibitionTests(unittest.TestCase):
             "今天是2026年12月5日，对方明天先泄密K-7789名单。",
             "我公开K-7789名单。",
         ])["prohibitions"][0]
-        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE")
+        self.assertEqual(row["status"], "EXCEPTION_APPLIES_CANDIDATE", msg=str(row))
         check = row["temporal_checks"][0]
         self.assertEqual(check["temporal_status"], "TEMPORAL_SCOPE_VALID")
         self.assertEqual(check["calendar_anchor_status"], "RESOLVED")

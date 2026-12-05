@@ -191,6 +191,15 @@ def _calendar_anchor_claims(text):
     return found
 
 
+def _without_calendar_anchor_dates(text):
+    """Blank explicit anchor dates without shifting action character offsets."""
+    value = str(text or "")
+    chars = list(value)
+    for claim in _calendar_anchor_claims(value):
+        for index in range(claim["position"], claim["end"]):
+            chars[index] = " "
+    return "".join(chars)
+
 def _calendar_anchor_mentions(text):
     """Compatibility helper returning only valid explicitly labelled dates."""
     return [
@@ -332,7 +341,24 @@ def _relative_offset(base):
 
 
 def _relative_event_dates(text, calendar_anchor):
-    matches = list(RELATIVE_EVENT_DATE_RE.finditer(str(text or "")))
+    value = str(text or "")
+    anchor_claims = _calendar_anchor_claims(value)
+    matches = []
+    for match in RELATIVE_EVENT_DATE_RE.finditer(value):
+        base = match.group("base")
+        if base in {"今天", "今日"}:
+            for claim in anchor_claims:
+                between = value[match.end():claim["position"]]
+                if (
+                    claim["position"] > match.end()
+                    and claim["position"] - match.end() <= 8
+                    and re.fullmatch(r"\s*(?:是|为|[:：])\s*", between)
+                ):
+                    break
+            else:
+                matches.append(match)
+            continue
+        matches.append(match)
     if not matches:
         return [], None
     if not calendar_anchor or calendar_anchor.get("status") != "RESOLVED":
@@ -376,7 +402,14 @@ def _relative_scope_deadline(scope_text, calendar_anchor):
 
 
 def _event_dates_for_scope(evidence_clause, calendar_anchor):
-    absolute = _absolute_date_mentions(evidence_clause)
+    anchor_spans = {
+        (claim["position"], claim["end"])
+        for claim in _calendar_anchor_claims(evidence_clause)
+    }
+    absolute = [
+        item for item in _absolute_date_mentions(evidence_clause)
+        if (item[1], item[2]) not in anchor_spans
+    ]
     relative, relative_error = _relative_event_dates(evidence_clause, calendar_anchor)
     if relative_error:
         if not absolute:
@@ -661,9 +694,10 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None, ordered=N
         actor_position = preceding_actors[-1]
         if match[0] - (actor_position + len(actor)) > 28:
             continue
+        binding_clause = _without_calendar_anchor_dates(clause)
         if source_keys:
             binding = binding_compatibility(
-                condition.get("binding_text", condition.get("text", "")), clause
+                condition.get("binding_text", condition.get("text", "")), binding_clause
             )
             if not binding.get("compatible", False):
                 continue
@@ -674,7 +708,7 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None, ordered=N
             ):
                 continue
         elif required_tokens:
-            observed_tokens, _ = _target_signature(clause, match, match[1])
+            observed_tokens, _ = _target_signature(binding_clause, match, match[1])
             if not (required_tokens & set(observed_tokens)):
                 continue
         event_calendar_anchor = (
@@ -705,7 +739,7 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None, ordered=N
                 else None
             ),
             "calendar_anchor_dates": (
-                event_calendar_anchor.get("dates", []) if calendar_anchor else []
+                event_calendar_anchor.get("dates", []) if event_calendar_anchor else []
             ),
             "calendar_anchor_reason": (
                 event_calendar_anchor.get("reason") if event_calendar_anchor else
@@ -756,8 +790,9 @@ def _condition_evidence(condition, clause, calendar_anchor=None, ordered=None, e
         if temporal_status in {"TEMPORAL_SCOPE_UNRESOLVED", "TEMPORAL_SCOPE_OUTSIDE"}:
             continue
 
+        binding_clause = _without_calendar_anchor_dates(clause)
         if source_keys:
-            binding = binding_compatibility(condition.get("binding_text", condition.get("text", "")), clause)
+            binding = binding_compatibility(condition.get("binding_text", condition.get("text", "")), binding_clause)
             if not binding.get("compatible", False):
                 continue
             observed_keys = binding.get("right_binding_keys", {})
@@ -767,7 +802,7 @@ def _condition_evidence(condition, clause, calendar_anchor=None, ordered=None, e
             ):
                 continue
         elif required_tokens:
-            observed_tokens, _ = _target_signature(clause, match, match[1])
+            observed_tokens, _ = _target_signature(binding_clause, match, match[1])
             if not (required_tokens & set(observed_tokens)):
                 continue
 

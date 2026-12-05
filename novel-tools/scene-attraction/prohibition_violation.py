@@ -164,8 +164,14 @@ def _is_prohibition_clause(clause, action_match):
         # action inside "除非对方先泄密" from being mistaken for the forbidden act.
         if marker.end() > start or start - marker.end() > 24:
             continue
-        prefix = clause[max(0, marker.start() - 18):marker.start()]
-        if REPORTED_RE.search(prefix) or HYPOTHETICAL_RE.search(prefix):
+        prefix = clause[max(0, marker.start() - 48):marker.start()]
+        guard_prefix = prefix
+        exception_marker = re.search(r"(?:否则|不然|要不然)", prefix)
+        if exception_marker:
+            # The condition before "otherwise" is not a hypothetical framing
+            # of the prohibition itself; it defines when the exception applies.
+            guard_prefix = prefix[exception_marker.end():]
+        if REPORTED_RE.search(guard_prefix) or HYPOTHETICAL_RE.search(guard_prefix):
             continue
         if NEGATED_LEAD_RE.search(prefix):
             continue

@@ -183,7 +183,7 @@ def _calendar_anchor_claims(text):
         found.append({
             "date": calendar_date,
             "invalid_reason": invalid_reason,
-            "position": match[0],
+            "position": match.start(),
             "end": match.end(),
             "correction": correction,
             "quote": value[:160],
@@ -679,7 +679,7 @@ def _condition_temporal_audit(condition, clause, calendar_anchor=None):
             "actor_anchor": actor,
             "action_class": match[1],
             "trigger": match[2],
-            "position": match.start(),
+            "position": match[0],
             "temporal_scope_detail": temporal_detail,
             "calendar_anchor_status": (
                 calendar_anchor.get("status") if calendar_anchor else "MISSING"

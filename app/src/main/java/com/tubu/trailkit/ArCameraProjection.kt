@@ -102,6 +102,160 @@ internal class ArCameraPoseFilter(private val response: Double = 0.22) {
 }
 
 /**
+ * Time-aware One-Euro filter on the 3D camera basis.
+ * Suppresses handheld tremor and walking bounce when steady, while tracking rapid pans with low lag.
+ */
+internal class ArOneEuroPoseFilter(
+    private val yawMinCutoffHz: Double = 1.35,
+    private val tiltMinCutoffHz: Double = 0.85,
+    private val beta: Double = 0.10,
+    private val dCutoffHz: Double = 1.0
+) {
+    private var lastPose: ArCameraPose? = null
+    private var lastTimestampNanos: Long = 0L
+    private var filteredSpeed: Double = 0.0
+
+    @Synchronized
+    fun apply(raw: ArCameraPose, timestampNanos: Long, angularVelocityRadPerSec: Double = 0.0): ArCameraPose {
+        val previous = lastPose
+        if (previous == null || lastTimestampNanos <= 0L || timestampNanos <= lastTimestampNanos) {
+            lastPose = raw
+            lastTimestampNanos = timestampNanos
+            return raw
+        }
+        val dt = ((timestampNanos - lastTimestampNanos) / 1_000_000_000.0).coerceIn(0.002, 0.25)
+        lastTimestampNanos = timestampNanos
+
+        fun alphaForCutoff(cutoffHz: Double): Double {
+            val tau = 1.0 / (2.0 * PI * cutoffHz.coerceAtLeast(0.05))
+            return 1.0 / (1.0 + tau / dt)
+        }
+
+        val dotForward = previous.forward.dot(raw.forward).coerceIn(-1.0, 1.0)
+        val angleDelta = acos(dotForward)
+        val instantSpeed = if (angularVelocityRadPerSec.isFinite() && angularVelocityRadPerSec > 0.0) {
+            maxOf(angularVelocityRadPerSec, angleDelta / dt)
+        } else {
+            angleDelta / dt
+        }
+        val dAlpha = alphaForCutoff(dCutoffHz)
+        filteredSpeed += (instantSpeed - filteredSpeed) * dAlpha
+
+        val yawCutoff = yawMinCutoffHz + beta * filteredSpeed * 12.0
+        val tiltCutoff = tiltMinCutoffHz + beta * filteredSpeed * 9.0
+        val yawAlpha = alphaForCutoff(yawCutoff).coerceIn(0.03, 0.85)
+        val tiltAlpha = alphaForCutoff(tiltCutoff).coerceIn(0.02, 0.80)
+
+        fun normalize(vector: ArVector3): ArVector3? {
+            val length = sqrt(vector.dot(vector))
+            return if (length.isFinite() && length > 1e-6) vector * (1.0 / length) else null
+        }
+        fun cross(a: ArVector3, b: ArVector3) = ArVector3(
+            a.north * b.up - a.up * b.north,
+            a.up * b.east - a.east * b.up,
+            a.east * b.north - a.north * b.east
+        )
+
+        val forward = normalize(
+            ArVector3(
+                previous.forward.east + (raw.forward.east - previous.forward.east) * yawAlpha,
+                previous.forward.north + (raw.forward.north - previous.forward.north) * yawAlpha,
+                previous.forward.up + (raw.forward.up - previous.forward.up) * tiltAlpha
+            )
+        ) ?: raw.forward
+        val blendedRight = ArVector3(
+            previous.imageRight.east + (raw.imageRight.east - previous.imageRight.east) * yawAlpha,
+            previous.imageRight.north + (raw.imageRight.north - previous.imageRight.north) * yawAlpha,
+            previous.imageRight.up + (raw.imageRight.up - previous.imageRight.up) * tiltAlpha
+        )
+        val orthogonalRight = blendedRight - forward * blendedRight.dot(forward)
+        val right = normalize(orthogonalRight) ?: raw.imageRight
+        val up = normalize(cross(right, forward)) ?: raw.imageUp
+        return ArCameraPose(right, up, forward).also { lastPose = it }
+    }
+
+    @Synchronized
+    fun reset() {
+        lastPose = null
+        lastTimestampNanos = 0L
+        filteredSpeed = 0.0
+    }
+}
+
+/**
+ * Stabilizes True-North heading by driving short-term orientation from [TYPE_GAME_ROTATION_VECTOR]
+ * (gyro + accel, immune to magnetometer jitter) while slowly aligning its yaw offset to True North
+ * using clean magnetometer readings and GPS course.
+ */
+internal class ArHeadingStabilizer {
+    private var yawOffsetDegrees: Double? = null
+    private var magneticBaseline: Double? = null
+
+    @Synchronized
+    fun updateMagneticReference(
+        gamePose: ArCameraPose,
+        trueNorthMagneticPose: ArCameraPose,
+        magneticFieldMicroTesla: Double?,
+        sensorAccuracy: Int,
+        angularVelocityRadPerSec: Double
+    ) {
+        val magnitude = magneticFieldMicroTesla?.takeIf { it.isFinite() && it in 10.0..100.0 }
+        if (magnitude != null && magneticBaseline == null) magneticBaseline = magnitude
+        val baseline = magneticBaseline
+        val deviation = if (magnitude != null && baseline != null && baseline > 0.0) {
+            abs(magnitude - baseline) / baseline
+        } else 0.0
+        val reliable = sensorAccuracy > 0 && deviation < 0.15 && angularVelocityRadPerSec < 0.8
+        if (magnitude != null && reliable) {
+            magneticBaseline = baseline?.let { it * 0.995 + magnitude * 0.005 } ?: magnitude
+        }
+
+        val targetOffset = signedTurnAngle(gamePose.headingDegrees, trueNorthMagneticPose.headingDegrees)
+        val current = yawOffsetDegrees
+        if (current == null) {
+            yawOffsetDegrees = targetOffset
+        } else if (reliable) {
+            val delta = signedTurnAngle(current, targetOffset)
+            // Very low gain keeps magnetometer noise from twitching the 3D overlay.
+            val gain = if (abs(delta) > 25.0) 0.08 else 0.02
+            yawOffsetDegrees = (current + delta * gain + 360.0) % 360.0
+        }
+    }
+
+    @Synchronized
+    fun updateGpsCourseReference(
+        gamePose: ArCameraPose,
+        gpsCourseDegrees: Double,
+        speedMps: Double,
+        stableCycles: Int,
+        userTurningPhone: Boolean
+    ) {
+        if (!gpsCourseDegrees.isFinite() || speedMps < 1.0 || stableCycles < 3 || userTurningPhone) return
+        val currentOffset = yawOffsetDegrees ?: return
+        val currentTrueHeading = (gamePose.headingDegrees + currentOffset + 360.0) % 360.0
+        val error = signedTurnAngle(currentTrueHeading, gpsCourseDegrees)
+        if (abs(error) <= 30.0) {
+            yawOffsetDegrees = (currentOffset + error * 0.05 + 360.0) % 360.0
+        }
+    }
+
+    @Synchronized
+    fun applyTrueNorthOffset(gamePose: ArCameraPose): ArCameraPose {
+        val offset = yawOffsetDegrees ?: return gamePose
+        return applyArMagneticDeclination(gamePose, offset)
+    }
+
+    @Synchronized
+    fun hasYawAlignment(): Boolean = yawOffsetDegrees != null
+
+    @Synchronized
+    fun reset() {
+        yawOffsetDegrees = null
+        magneticBaseline = null
+    }
+}
+
+/**
  * Converts Android's device-to-world rotation matrix into the camera view basis.
  * The back camera looks along device -Z; display rotation remaps the image X/Y axes.
  */
@@ -568,3 +722,155 @@ fun smoothArOcclusionAlphas(
         if (totalWeight > 0.0) (weighted / totalWeight).toFloat().coerceIn(0.05f, 1f) else 1f
     }
 }
+
+
+
+/**
+ * Clips a 3D world line segment against z >= nearPlane and projects both endpoints.
+ * Ensures the centerline and near segments never vanish when one endpoint is behind the camera.
+ */
+fun projectArWorldSegmentToNearPlane(
+    startWorld: ArVector3,
+    endWorld: ArVector3,
+    pose: ArCameraPose,
+    focalPixels: Double,
+    viewWidth: Double,
+    viewHeight: Double,
+    nearPlane: Double = 0.5,
+    distortionK1: Double = 0.0,
+    distortionK2: Double = 0.0
+): Pair<ArScreenPoint, ArScreenPoint>? {
+    if (focalPixels <= 0.0 || viewWidth <= 0.0 || viewHeight <= 0.0) return null
+    var a = ArCameraSpaceVertex(pose.imageRight.dot(startWorld), -pose.imageUp.dot(startWorld), pose.forward.dot(startWorld))
+    var b = ArCameraSpaceVertex(pose.imageRight.dot(endWorld), -pose.imageUp.dot(endWorld), pose.forward.dot(endWorld))
+    if (a.z < nearPlane && b.z < nearPlane) return null
+    if (a.z < nearPlane) {
+        val t = ((nearPlane - a.z) / (b.z - a.z)).coerceIn(0.0, 1.0)
+        a = ArCameraSpaceVertex(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nearPlane)
+    } else if (b.z < nearPlane) {
+        val t = ((nearPlane - b.z) / (a.z - b.z)).coerceIn(0.0, 1.0)
+        b = ArCameraSpaceVertex(b.x + (a.x - b.x) * t, b.y + (a.y - b.y) * t, nearPlane)
+    }
+    fun toScreen(v: ArCameraSpaceVertex): ArScreenPoint? {
+        val nx = v.x / v.z
+        val ny = v.y / v.z
+        val r2 = nx * nx + ny * ny
+        val radial = 1.0 + distortionK1 * r2 + distortionK2 * r2 * r2
+        val sx = viewWidth * 0.5 + focalPixels * nx * radial
+        val sy = viewHeight * 0.5 + focalPixels * ny * radial
+        return if (sx.isFinite() && sy.isFinite() && abs(sx) <= viewWidth * 8 && abs(sy) <= viewHeight * 8) {
+            ArScreenPoint(sx.toFloat(), sy.toFloat())
+        } else null
+    }
+    val pa = toScreen(a) ?: return null
+    val pb = toScreen(b) ?: return null
+    return pa to pb
+}
+
+/**
+ * Smooths near-field (0..blendDistanceMeters) sample elevations into the camera's
+ * ground reference so coarse DEM grid steps don't lift or sink the immediate foreground.
+ */
+fun stabilizeNearFieldElevations(
+    samples: List<ArRouteSample>,
+    startProgressMeters: Double,
+    cameraGroundElevationMeters: Double?,
+    blendDistanceMeters: Double = 6.0
+): List<ArRouteSample> {
+    if (cameraGroundElevationMeters == null || samples.isEmpty() || blendDistanceMeters <= 0.0) return samples
+    return samples.map { sample ->
+        val dist = (sample.progressMeters - startProgressMeters).coerceAtLeast(0.0)
+        val elem = sample.elevationMeters
+        if (elem == null || dist >= blendDistanceMeters) {
+            sample
+        } else {
+            val weight = (dist / blendDistanceMeters).coerceIn(0.0, 1.0)
+            val smoothWeight = weight * weight * (3.0 - 2.0 * weight)
+            sample.copy(elevationMeters = cameraGroundElevationMeters + (elem - cameraGroundElevationMeters) * smoothWeight)
+        }
+    }
+}
+
+data class ArWorldChevron(
+    val leftWing: List<ArVector3>,
+    val rightWing: List<ArVector3>,
+    val progressMeters: Double,
+    val occlusionAlpha: Float
+)
+
+/**
+ * Generates 3D ground-plane V-chevrons (each split into two convex quads for clean
+ * near-plane clipping) along the sampled route.
+ */
+fun buildArGroundChevronPolygons(
+    samples: List<ArRouteSample>,
+    startProgressMeters: Double,
+    anchorLat: Double,
+    anchorLon: Double,
+    cameraLat: Double,
+    cameraLon: Double,
+    referenceElevationMeters: Double?,
+    cameraHeightMeters: Double,
+    spacingMeters: Double = 6.5,
+    phaseOffsetMeters: Double = 0.0,
+    halfWidthMeters: Double = 0.42,
+    wingLengthMeters: Double = 0.78,
+    thicknessMeters: Double = 0.24
+): List<ArWorldChevron> {
+    if (samples.size < 2 || spacingMeters <= 0.5) return emptyList()
+    val maxProgress = samples.last().progressMeters
+    val firstTick = kotlin.math.ceil((startProgressMeters + 1.5 - phaseOffsetMeters) / spacingMeters) * spacingMeters + phaseOffsetMeters
+    val result = ArrayList<ArWorldChevron>()
+    var p = firstTick
+    var cursor = 0
+    while (p < maxProgress - 1.0) {
+        while (cursor < samples.lastIndex - 1 && samples[cursor + 1].progressMeters < p) {
+            cursor++
+        }
+        val s0 = samples[cursor]
+        val s1 = samples[(cursor + 1).coerceAtMost(samples.lastIndex)]
+        val segLen = (s1.progressMeters - s0.progressMeters).coerceAtLeast(1e-4)
+        val frac = ((p - s0.progressMeters) / segLen).coerceIn(0.0, 1.0)
+        val lat = s0.latitude + (s1.latitude - s0.latitude) * frac
+        val lon = s0.longitude + (s1.longitude - s0.longitude) * frac
+        val elev = if (s0.elevationMeters != null && s1.elevationMeters != null) {
+            s0.elevationMeters + (s1.elevationMeters - s0.elevationMeters) * frac + 0.03
+        } else null
+        val occ = s0.occlusionAlpha + (s1.occlusionAlpha - s0.occlusionAlpha) * frac.toFloat()
+
+        val tangentDeg = arBearingDegrees(s0.latitude, s0.longitude, s1.latitude, s1.longitude)
+        val tipGeo = offsetArGeoPoint(lat, lon, tangentDeg, wingLengthMeters * 0.5)
+        val backTipGeo = offsetArGeoPoint(lat, lon, tangentDeg, wingLengthMeters * 0.5 - thicknessMeters)
+        val tailCenterGeo = offsetArGeoPoint(lat, lon, tangentDeg + 180.0, wingLengthMeters * 0.5)
+        val leftOuterGeo = offsetArGeoPoint(tailCenterGeo.first, tailCenterGeo.second, tangentDeg - 90.0, halfWidthMeters)
+        val rightOuterGeo = offsetArGeoPoint(tailCenterGeo.first, tailCenterGeo.second, tangentDeg + 90.0, halfWidthMeters)
+        val leftInnerBase = offsetArGeoPoint(tailCenterGeo.first, tailCenterGeo.second, tangentDeg, thicknessMeters)
+        val rightInnerBase = leftInnerBase
+        val leftInnerGeo = offsetArGeoPoint(leftInnerBase.first, leftInnerBase.second, tangentDeg - 90.0, halfWidthMeters * 0.72)
+        val rightInnerGeo = offsetArGeoPoint(rightInnerBase.first, rightInnerBase.second, tangentDeg + 90.0, halfWidthMeters * 0.72)
+
+        fun toWorld(geo: Pair<Double, Double>): ArVector3 =
+            arRouteSampleWorldVectorFromAnchor(
+                anchorLat, anchorLon, cameraLat, cameraLon,
+                ArRouteSample(geo.first, geo.second, p, elev, occ),
+                referenceElevationMeters, cameraHeightMeters
+            )
+
+        val tipW = toWorld(tipGeo)
+        val backTipW = toWorld(backTipGeo)
+        val leftOuterW = toWorld(leftOuterGeo)
+        val leftInnerW = toWorld(leftInnerGeo)
+        val rightOuterW = toWorld(rightOuterGeo)
+        val rightInnerW = toWorld(rightInnerGeo)
+
+        result += ArWorldChevron(
+            leftWing = listOf(leftOuterW, tipW, backTipW, leftInnerW),
+            rightWing = listOf(tipW, rightOuterW, rightInnerW, backTipW),
+            progressMeters = p,
+            occlusionAlpha = occ
+        )
+        p += spacingMeters
+    }
+    return result
+}
+

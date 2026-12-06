@@ -69,21 +69,30 @@ private data class CameraRibbonPoint(
     val centerWorld: ArVector3,
     val leftWorld: ArVector3,
     val rightWorld: ArVector3,
+    val shadowLeftWorld: ArVector3,
+    val shadowRightWorld: ArVector3,
     val progressMeters: Double,
     val occlusionAlpha: Float
 )
 
 private data class ArProjectedRibbonSegment(
+    val shadowPolygon: List<ArScreenPoint>,
     val polygon: List<ArScreenPoint>,
-    val centerStart: ArScreenPoint?,
-    val centerEnd: ArScreenPoint?,
+    val centerSegment: Pair<ArScreenPoint, ArScreenPoint>?,
     val progressStart: Double,
     val progressEnd: Double,
     val alpha: Float
 )
 
+private data class ArProjectedChevron(
+    val leftWing: List<ArScreenPoint>,
+    val rightWing: List<ArScreenPoint>,
+    val alpha: Float
+)
+
 private data class ArFrameSnapshot(
     val location: Location?,
+    val egoPose: ArEgoPose?,
     val match: RouteMatch?,
     val pose: ArCameraPose?,
     val samples: List<ArRouteSample>,
@@ -91,7 +100,8 @@ private data class ArFrameSnapshot(
     val cameraHeightMeters: Double,
     val intrinsics: ArCameraIntrinsics,
     val gpsWeak: Boolean,
-    val gpsUsable: Boolean
+    val gpsUsable: Boolean,
+    val chevronPhaseMeters: Double
 )
 
 private data class CameraTurn(val angleDegrees: Double, val distanceMeters: Double) {
@@ -136,8 +146,11 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
     var magneticFieldMagnitudeMicroTesla by remember { mutableStateOf<Double?>(null) }
     var stableGpsCourseCycles by remember { mutableIntStateOf(0) }
     var previousGpsCourse by remember { mutableStateOf<Double?>(null) }
-    var magneticCameraPose by remember { mutableStateOf<ArCameraPose?>(null) }
-    val cameraPoseFilter = remember { ArCameraPoseFilter() }
+    var filteredBasePose by remember { mutableStateOf<ArCameraPose?>(null) }
+    var usingGameRotationSensor by remember { mutableStateOf(false) }
+    val oneEuroPoseFilter = remember { ArOneEuroPoseFilter() }
+    val headingStabilizer = remember { ArHeadingStabilizer() }
+    val egoPoseFilter = remember { ArEgoPoseFilter() }
     var cameraIntrinsics by remember { mutableStateOf(ArCameraIntrinsics(4.2, 5.6, 4.2, false)) }
     var cameraError by remember { mutableStateOf("") }
     var locationError by remember { mutableStateOf("") }
@@ -222,18 +235,35 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
             previousGpsCourse = null
         }
     }
-    val cameraPose = remember(magneticCameraPose, magneticDeclination, location, stableGpsCourseCycles, gyroMagnitudeRadPerSec) {
-        magneticCameraPose?.let { magneticPose ->
-            val truePose = applyArMagneticDeclination(magneticPose, magneticDeclination)
-            val fix = location
-            if (fix != null && fix.hasBearing() && fix.hasSpeed()) {
-                val aligned = kotlin.math.abs(signedTurnAngle(truePose.headingDegrees, fix.bearing.toDouble())) <= 25.0
-                val corrected = fuseArGpsCourse(
-                    truePose.headingDegrees, fix.bearing.toDouble(), fix.speed.toDouble(),
-                    stableGpsCourseCycles, aligned, gyroMagnitudeRadPerSec > 0.6, 0.08
-                )
-                applyArMagneticDeclination(truePose, signedTurnAngle(truePose.headingDegrees, corrected))
-            } else truePose
+    LaunchedEffect(location, filteredBasePose, stableGpsCourseCycles, gyroMagnitudeRadPerSec, usingGameRotationSensor) {
+        val fix = location
+        val base = filteredBasePose
+        if (usingGameRotationSensor && fix != null && base != null && fix.hasBearing() && fix.hasSpeed()) {
+            headingStabilizer.updateGpsCourseReference(
+                base,
+                fix.bearing.toDouble(),
+                fix.speed.toDouble(),
+                stableGpsCourseCycles,
+                gyroMagnitudeRadPerSec > 0.6
+            )
+        }
+    }
+    val cameraPose = remember(filteredBasePose, magneticDeclination, location, stableGpsCourseCycles, gyroMagnitudeRadPerSec, usingGameRotationSensor) {
+        filteredBasePose?.let { basePose ->
+            if (usingGameRotationSensor) {
+                headingStabilizer.applyTrueNorthOffset(basePose)
+            } else {
+                val truePose = applyArMagneticDeclination(basePose, magneticDeclination)
+                val fix = location
+                if (fix != null && fix.hasBearing() && fix.hasSpeed()) {
+                    val aligned = kotlin.math.abs(signedTurnAngle(truePose.headingDegrees, fix.bearing.toDouble())) <= 25.0
+                    val corrected = fuseArGpsCourse(
+                        truePose.headingDegrees, fix.bearing.toDouble(), fix.speed.toDouble(),
+                        stableGpsCourseCycles, aligned, gyroMagnitudeRadPerSec > 0.6, 0.08
+                    )
+                    applyArMagneticDeclination(truePose, signedTurnAngle(truePose.headingDegrees, corrected))
+                } else truePose
+            }
         }
     }
     val heading = (cameraPose?.headingDegrees ?: Double.NaN).toFloat()
@@ -293,6 +323,14 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
         routeMatchCandidate = candidate
         if (candidate != null && candidate.distanceMeters <= routeSnapLimitMeters) {
             routeMatch = candidate
+            egoPoseFilter.updateGps(
+                fix.latitude,
+                fix.longitude,
+                if (fix.hasSpeed()) fix.speed.toDouble() else 0.0,
+                fix.elapsedRealtimeNanos,
+                candidate,
+                routeSnapLimitMeters
+            )
             lastMatchedFix = Location(fix)
             lastStableRouteMatch = candidate
             confirmedProgress = maxOf(confirmedProgress, candidate.progressMeters)
@@ -302,10 +340,39 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                 .apply()
         } else {
             routeMatch = null
+            if (candidate != null) {
+                egoPoseFilter.updateGps(
+                    fix.latitude,
+                    fix.longitude,
+                    if (fix.hasSpeed()) fix.speed.toDouble() else 0.0,
+                    fix.elapsedRealtimeNanos,
+                    candidate,
+                    routeSnapLimitMeters
+                )
+            }
         }
     }
 
-    // Sample the route and the snapped ground reference on the same vertical datum.
+    var smoothTicker by remember { mutableLongStateOf(0L) }
+    var chevronPhaseMeters by remember { mutableDoubleStateOf(0.0) }
+    LaunchedEffect(gpsArUsable, projectionReady, navigationFinished) {
+        if (!gpsArUsable || !projectionReady || navigationFinished) return@LaunchedEffect
+        var lastTickNanos = SystemClock.elapsedRealtimeNanos()
+        while (true) {
+            delay(33L)
+            val now = SystemClock.elapsedRealtimeNanos()
+            val dt = ((now - lastTickNanos).coerceAtLeast(0L) / 1_000_000_000.0).coerceIn(0.0, 0.1)
+            lastTickNanos = now
+            chevronPhaseMeters = (chevronPhaseMeters + dt * 1.9) % 6.5
+            smoothTicker += 1L
+        }
+    }
+    val currentEgoPose = remember(location, routeMatch, route, smoothTicker) {
+        smoothTicker
+        egoPoseFilter.sampleAt(SystemClock.elapsedRealtimeNanos(), route)
+    }
+
+    // Sample the route and the camera's ground reference on the same vertical datum.
     LaunchedEffect(location, routeMatch, route, cameraHeightMeters) {
         val fix = location
         val match = routeMatch
@@ -313,6 +380,9 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
         if (fix == null || match == null || activeRoute == null || !gpsArUsable) {
             terrainSnapshot = null
         } else {
+            val ego = egoPoseFilter.sampleAt(SystemClock.elapsedRealtimeNanos(), activeRoute)
+            val cameraLat = ego?.latitude ?: match.snappedLat
+            val cameraLon = ego?.longitude ?: match.snappedLon
             val requestedProgress = match.progressMeters
             val gpxSmoothed = smoothArRouteElevations(routeElevations)
             val samples = sampleArRouteAheadAdaptive(activeRoute, gpxSmoothed, requestedProgress, 120.0)
@@ -320,7 +390,8 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
             val dem = withContext(Dispatchers.IO) {
                 ArTerrainDem.initialize(context)
                 ArTerrainDem.elevations(coordinates) to
-                    ArTerrainDem.elevation(match.snappedLat, match.snappedLon)
+                    (ArTerrainDem.elevation(cameraLat, cameraLon)
+                        ?: ArTerrainDem.elevation(match.snappedLat, match.snappedLon))
             }
             val gpxAnchor = samples.firstOrNull()?.elevationMeters
             val alignedGpxFallback = if (dem.second != null && gpxAnchor != null) {
@@ -340,22 +411,24 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                     samples.mapIndexed { index, sample ->
                         val targetElevation = dem.first.getOrNull(index)
                         if (targetElevation == null) 1f else ArTerrainDem.occlusionAlpha(
-                            fix.latitude, fix.longitude, demAnchorElevation, cameraHeightMeters.toDouble(),
+                            cameraLat, cameraLon, demAnchorElevation, cameraHeightMeters.toDouble(),
                             sample.latitude, sample.longitude, targetElevation
                         )
                     }
                 }
             } else List(samples.size) { 1f }
             val smoothedOcclusion = smoothArOcclusionAlphas(samples, rawOcclusion)
+            val elevationSamples = samples.mapIndexed { index, sample ->
+                sample.copy(
+                    elevationMeters = resolved.getOrNull(index),
+                    occlusionAlpha = smoothedOcclusion.getOrNull(index) ?: 1f
+                )
+            }
+            val nearStabilized = stabilizeNearFieldElevations(elevationSamples, requestedProgress, reference, 6.0)
             terrainSnapshot = if (reference != null) {
                 ArTerrainSnapshot(
                     requestedProgress, resolved, reference, smoothedOcclusion,
-                    samples.mapIndexed { index, sample ->
-                        sample.copy(
-                            elevationMeters = resolved.getOrNull(index),
-                            occlusionAlpha = smoothedOcclusion.getOrNull(index) ?: 1f
-                        )
-                    },
+                    nearStabilized,
                     if (dem.first.isEmpty()) 1.0 else dem.first.count { it == null }.toDouble() / dem.first.size
                 )
             } else null
@@ -412,26 +485,23 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
         terrainSnapshot?.takeIf { progress != null && kotlin.math.abs(it.progressMeters - progress) <= 8.0 }
     }
     // Render the snapshot's OWN samples while it is active: its DEM elevations
-    // were sampled for exactly those points. The old code copied elevations by
-    // index onto freshly regenerated samples whenever the counts happened to
-    // match, mis-pairing elevations by up to the 8 m staleness gate - on slopes
-    // that read as metres of float/sink jumping at every GPS fix.
+    // were sampled for exactly those points.
     val arRouteSamples = remember(fallbackRouteSamples, activeTerrainSnapshot) {
         activeTerrainSnapshot?.samples?.takeIf { it.isNotEmpty() } ?: fallbackRouteSamples
     }
     val arReferenceElevation = activeTerrainSnapshot?.currentGroundElevationMeters
         ?: fallbackRouteSamples.firstOrNull()?.elevationMeters
     val frameSnapshot = remember(
-        location, routeMatch, cameraPose, arRouteSamples, arReferenceElevation,
-        cameraHeightMeters, cameraIntrinsics, gpsWeak, gpsArUsable
+        location, currentEgoPose, routeMatch, cameraPose, arRouteSamples, arReferenceElevation,
+        cameraHeightMeters, cameraIntrinsics, gpsWeak, gpsArUsable, chevronPhaseMeters
     ) {
         ArFrameSnapshot(
-            location?.let { Location(it) }, routeMatch, cameraPose, arRouteSamples.toList(),
-            arReferenceElevation, cameraHeightMeters.toDouble(), cameraIntrinsics, gpsWeak, gpsArUsable
+            location?.let { Location(it) }, currentEgoPose, routeMatch, cameraPose, arRouteSamples.toList(),
+            arReferenceElevation, cameraHeightMeters.toDouble(), cameraIntrinsics, gpsWeak, gpsArUsable, chevronPhaseMeters
         )
     }
-    // Prepare immutable projected ribbon segments before Canvas drawing.
-    val projectedRibbonSegments = remember(frameSnapshot, arViewSize) {
+    // Prepare immutable projected ribbon segments and 3D ground chevrons before Canvas drawing.
+    val projectedRibbonData = remember(frameSnapshot, arViewSize) {
         val frame = frameSnapshot
         val fix = frame.location
         val match = frame.match
@@ -440,64 +510,117 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
         val height = arViewSize.height.toDouble()
         if (fix == null || match == null || pose == null || !frame.gpsUsable ||
             frame.samples.size < 2 || width <= 0.0 || height <= 0.0
-        ) emptyList() else {
+        ) emptyList<ArProjectedRibbonSegment>() to emptyList<ArProjectedChevron>() else {
             val focal = frame.intrinsics.focalPixels(width, height)
+            val anchorLat = frame.egoPose?.snappedLatitude ?: match.snappedLat
+            val anchorLon = frame.egoPose?.snappedLongitude ?: match.snappedLon
+            val cameraLat = frame.egoPose?.latitude ?: fix.latitude
+            val cameraLon = frame.egoPose?.longitude ?: fix.longitude
+            val activeProgress = frame.egoPose?.progressMeters ?: match.progressMeters
             val ribbonPoints = frame.samples.mapIndexed { index, sample ->
                 val previous = frame.samples[(index - 1).coerceAtLeast(0)]
                 val next = frame.samples[(index + 1).coerceAtMost(frame.samples.lastIndex)]
                 val incoming = bearingToPoint(previous.latitude to previous.longitude, sample.latitude to sample.longitude)
                 val outgoing = bearingToPoint(sample.latitude to sample.longitude, next.latitude to next.longitude)
                 val turn = kotlin.math.abs(signedTurnAngle(incoming, outgoing))
-                val miterRatio = 1.0 / kotlin.math.cos(Math.toRadians(turn * 0.5)).coerceAtLeast(0.01)
-                // Miter limit 2.0: over-limit corners use bevel-style cross-sections and narrower half-width.
-                val halfWidth = if (miterRatio > 2.0) 0.35 else 0.65
+                val miterRatio = (1.0 / kotlin.math.cos(Math.toRadians(turn * 0.5)).coerceAtLeast(0.25)).coerceAtMost(1.35)
+                val halfWidth = (0.62 * miterRatio).coerceIn(0.55, 0.80)
+                val shadowHalfWidth = halfWidth + 0.24
                 val tangent = bearingToPoint(previous.latitude to previous.longitude, next.latitude to next.longitude)
                 val leftGeo = offsetArGeoPoint(sample.latitude, sample.longitude, tangent - 90.0, halfWidth)
                 val rightGeo = offsetArGeoPoint(sample.latitude, sample.longitude, tangent + 90.0, halfWidth)
+                val shadowLeftGeo = offsetArGeoPoint(sample.latitude, sample.longitude, tangent - 90.0, shadowHalfWidth)
+                val shadowRightGeo = offsetArGeoPoint(sample.latitude, sample.longitude, tangent + 90.0, shadowHalfWidth)
                 val leftWorld = arRouteSampleWorldVectorFromAnchor(
-                    match.snappedLat, match.snappedLon, fix.latitude, fix.longitude,
+                    anchorLat, anchorLon, cameraLat, cameraLon,
                     sample.copy(latitude = leftGeo.first, longitude = leftGeo.second),
                     frame.referenceElevationMeters, frame.cameraHeightMeters
                 )
                 val rightWorld = arRouteSampleWorldVectorFromAnchor(
-                    match.snappedLat, match.snappedLon, fix.latitude, fix.longitude,
+                    anchorLat, anchorLon, cameraLat, cameraLon,
                     sample.copy(latitude = rightGeo.first, longitude = rightGeo.second),
                     frame.referenceElevationMeters, frame.cameraHeightMeters
                 )
-                val centerWorld = arRouteSampleWorldVectorFromAnchor(
-                    match.snappedLat, match.snappedLon, fix.latitude, fix.longitude, sample,
+                val shadowLeftWorld = arRouteSampleWorldVectorFromAnchor(
+                    anchorLat, anchorLon, cameraLat, cameraLon,
+                    sample.copy(latitude = shadowLeftGeo.first, longitude = shadowLeftGeo.second),
                     frame.referenceElevationMeters, frame.cameraHeightMeters
                 )
-                CameraRibbonPoint(centerWorld, leftWorld, rightWorld, sample.progressMeters, sample.occlusionAlpha)
+                val shadowRightWorld = arRouteSampleWorldVectorFromAnchor(
+                    anchorLat, anchorLon, cameraLat, cameraLon,
+                    sample.copy(latitude = shadowRightGeo.first, longitude = shadowRightGeo.second),
+                    frame.referenceElevationMeters, frame.cameraHeightMeters
+                )
+                val centerWorld = arRouteSampleWorldVectorFromAnchor(
+                    anchorLat, anchorLon, cameraLat, cameraLon, sample,
+                    frame.referenceElevationMeters, frame.cameraHeightMeters
+                )
+                CameraRibbonPoint(
+                    centerWorld, leftWorld, rightWorld, shadowLeftWorld, shadowRightWorld,
+                    sample.progressMeters, sample.occlusionAlpha
+                )
             }
-            (1 until ribbonPoints.size).map { index ->
+            val segments = (1 until ribbonPoints.size).map { index ->
                 val a = ribbonPoints[index - 1]
                 val b = ribbonPoints[index]
-                val distanceAlong = (a.progressMeters + b.progressMeters) * 0.5 - match.progressMeters
-                val alpha = (1.0 - distanceAlong / 135.0).toFloat().coerceIn(0.16f, 0.9f) *
+                val distanceAlong = ((a.progressMeters + b.progressMeters) * 0.5 - activeProgress).coerceAtLeast(0.0)
+                val nearFade = (distanceAlong / 1.8).coerceIn(0.35, 1.0).toFloat()
+                val alpha = (1.0 - distanceAlong / 135.0).toFloat().coerceIn(0.16f, 0.92f) *
+                    nearFade *
                     minOf(a.occlusionAlpha, b.occlusionAlpha).coerceIn(0.05f, 1f) *
                     if (frame.gpsWeak) 0.48f else 1f
                 ArProjectedRibbonSegment(
+                    shadowPolygon = projectArWorldPolygon(
+                        listOf(a.shadowLeftWorld, a.shadowRightWorld, b.shadowRightWorld, b.shadowLeftWorld),
+                        pose, focal, width, height, 0.5,
+                        frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
+                    ),
                     polygon = projectArWorldPolygon(
                         listOf(a.leftWorld, a.rightWorld, b.rightWorld, b.leftWorld),
                         pose, focal, width, height, 0.5,
                         frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
                     ),
-                    centerStart = projectArWorldPoint(
-                        a.centerWorld.east, a.centerWorld.north, a.centerWorld.up,
-                        pose, focal, width, height, frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
-                    ),
-                    centerEnd = projectArWorldPoint(
-                        b.centerWorld.east, b.centerWorld.north, b.centerWorld.up,
-                        pose, focal, width, height, frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
+                    centerSegment = projectArWorldSegmentToNearPlane(
+                        a.centerWorld, b.centerWorld,
+                        pose, focal, width, height, 0.5,
+                        frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
                     ),
                     progressStart = a.progressMeters,
                     progressEnd = b.progressMeters,
                     alpha = alpha
                 )
             }
+            val chevrons = buildArGroundChevronPolygons(
+                samples = frame.samples,
+                startProgressMeters = activeProgress,
+                anchorLat = anchorLat,
+                anchorLon = anchorLon,
+                cameraLat = cameraLat,
+                cameraLon = cameraLon,
+                referenceElevationMeters = frame.referenceElevationMeters,
+                cameraHeightMeters = frame.cameraHeightMeters,
+                spacingMeters = 6.5,
+                phaseOffsetMeters = frame.chevronPhaseMeters
+            ).mapNotNull { chevron ->
+                val dist = (chevron.progressMeters - activeProgress).coerceAtLeast(0.0)
+                val alpha = (1.0 - dist / 110.0).toFloat().coerceIn(0.12f, 0.94f) *
+                    chevron.occlusionAlpha.coerceIn(0.05f, 1f) *
+                    if (frame.gpsWeak) 0.48f else 1f
+                val left = projectArWorldPolygon(
+                    chevron.leftWing, pose, focal, width, height, 0.5,
+                    frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
+                )
+                val right = projectArWorldPolygon(
+                    chevron.rightWing, pose, focal, width, height, 0.5,
+                    frame.intrinsics.distortionK1, frame.intrinsics.distortionK2
+                )
+                if (left.size < 3 && right.size < 3) null else ArProjectedChevron(left, right, alpha)
+            }
+            segments to chevrons
         }
     }
+    val projectedRibbonSegments = projectedRibbonData.first
+    val projectedChevrons = projectedRibbonData.second
     LaunchedEffect(location, routeMatch, activeTerrainSnapshot, cameraIntrinsics, ageRefresh, arRouteSamples) {
         val count = arRouteSamples.size
         TerrainArDiagnostics.recordState(
@@ -552,12 +675,16 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
 
     DisposableEffect(context) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val gameSensor = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        val magneticRotSensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val gyroSensor = manager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
         val magneticSensor = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
         val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val hasGameSensor = gameSensor != null
+        usingGameRotationSensor = hasGameSensor
         val listener = object : SensorEventListener {
             private val rotation = FloatArray(9)
+            private var latestGamePose: ArCameraPose? = null
             override fun onSensorChanged(event: SensorEvent) {
                 when (event.sensor.type) {
                     Sensor.TYPE_GYROSCOPE -> {
@@ -570,15 +697,35 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                             event.values.take(3).sumOf { it.toDouble() * it.toDouble() }
                         )
                     }
+                    Sensor.TYPE_GAME_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(rotation, event.values)
+                        val rawPose = arCameraPoseFromRotationMatrix(rotation, windowManager.defaultDisplay.rotation)
+                        val filtered = rawPose?.let { oneEuroPoseFilter.apply(it, event.timestamp, gyroMagnitudeRadPerSec) }
+                        if (filtered != null) {
+                            latestGamePose = filtered
+                            filteredBasePose = filtered
+                            sensorReady = true
+                        }
+                    }
                     Sensor.TYPE_ROTATION_VECTOR -> {
                         SensorManager.getRotationMatrixFromVector(rotation, event.values)
                         val rawPose = arCameraPoseFromRotationMatrix(rotation, windowManager.defaultDisplay.rotation)
-                        magneticCameraPose = rawPose?.let {
-                            cameraPoseFilter.applyAdaptive(
-                                it, gyroMagnitudeRadPerSec, magneticFieldMagnitudeMicroTesla, sensorAccuracy
-                            )
+                        if (hasGameSensor) {
+                            val gamePose = latestGamePose
+                            if (rawPose != null && gamePose != null) {
+                                val trueMagnetic = applyArMagneticDeclination(rawPose, magneticDeclination)
+                                headingStabilizer.updateMagneticReference(
+                                    gamePose = gamePose,
+                                    trueNorthMagneticPose = trueMagnetic,
+                                    magneticFieldMicroTesla = magneticFieldMagnitudeMicroTesla,
+                                    sensorAccuracy = sensorAccuracy,
+                                    angularVelocityRadPerSec = gyroMagnitudeRadPerSec
+                                )
+                            }
+                        } else {
+                            filteredBasePose = rawPose?.let { oneEuroPoseFilter.apply(it, event.timestamp, gyroMagnitudeRadPerSec) }
+                            sensorReady = filteredBasePose != null
                         }
-                        sensorReady = magneticCameraPose != null
                     }
                 }
             }
@@ -586,8 +733,9 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                 sensorAccuracy = accuracy
             }
         }
-        if (sensor != null) manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
-        else sensorReady = false
+        if (gameSensor != null) manager.registerListener(listener, gameSensor, SensorManager.SENSOR_DELAY_GAME)
+        if (magneticRotSensor != null) manager.registerListener(listener, magneticRotSensor, SensorManager.SENSOR_DELAY_GAME)
+        if (gameSensor == null && magneticRotSensor == null) sensorReady = false
         gyroSensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
         magneticSensor?.let { manager.registerListener(listener, it, SensorManager.SENSOR_DELAY_GAME) }
         onDispose { manager.unregisterListener(listener) }
@@ -742,12 +890,15 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                                 val physicalSize = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                                 val focalLengths = camera2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
                                 val pixelArray = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                                val activeArray = camera2Info.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
                                 val calibrated = camera2Info.getCameraCharacteristic(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION)
                                 val sensorRotation = camera.cameraInfo.getSensorRotationDegrees(targetRotation)
                                 if (physicalSize != null && focalLengths != null && focalLengths.isNotEmpty()) {
                                     val rotated = sensorRotation % 180 != 0
+                                    val refWidth = (activeArray?.width()?.takeIf { it > 0 } ?: pixelArray?.width)?.toDouble()
+                                    val refHeight = (activeArray?.height()?.takeIf { it > 0 } ?: pixelArray?.height)?.toDouble()
                                     val validCalibration = calibrated != null && calibrated.size >= 4 &&
-                                        pixelArray != null && calibrated[0] > 0f && calibrated[1] > 0f
+                                        refWidth != null && refHeight != null && calibrated[0] > 0f && calibrated[1] > 0f
                                     cameraIntrinsics = ArCameraIntrinsics(
                                         if (rotated) physicalSize.height.toDouble() else physicalSize.width.toDouble(),
                                         if (rotated) physicalSize.width.toDouble() else physicalSize.height.toDouble(),
@@ -755,17 +906,8 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                                         validCalibration,
                                         intrinsicFxPixels = if (validCalibration) calibrated!![0].toDouble() else null,
                                         intrinsicFyPixels = if (validCalibration) calibrated!![1].toDouble() else null,
-                                        // The pixel array is landscape-ordered; when the sensor
-                                        // rotates into portrait the calibration's source frame
-                                        // rotates with it, so swap width/height exactly like the
-                                        // physical size above. Without this the calibrated focal
-                                        // length comes out ~33% too large in portrait.
-                                        sourcePixelWidth = if (rotated) pixelArray?.height?.toDouble() else pixelArray?.width?.toDouble(),
-                                        sourcePixelHeight = if (rotated) pixelArray?.width?.toDouble() else pixelArray?.height?.toDouble(),
-                                        // LENS_DISTORTION maps distorted -> ideal coordinates
-                                        // and the ISP already corrects the preview stream;
-                                        // applying it as a forward distortion double-warps
-                                        // the overlay, so keep the coefficients at zero.
+                                        sourcePixelWidth = if (rotated) refHeight else refWidth,
+                                        sourcePixelHeight = if (rotated) refWidth else refHeight,
                                         distortionK1 = 0.0,
                                         distortionK2 = 0.0
                                     )
@@ -788,45 +930,45 @@ internal fun TerrainArCameraDialog(projectId: String, projectName: String, encod
                         pose != null && route != null && routePoints.size > 1
                     ) {
                         projectedRibbonSegments.forEach { segment ->
+                            if (segment.shadowPolygon.size >= 3) {
+                                val shadowPath = Path().apply {
+                                    moveTo(segment.shadowPolygon.first().x, segment.shadowPolygon.first().y)
+                                    segment.shadowPolygon.drop(1).forEach { lineTo(it.x, it.y) }
+                                    close()
+                                }
+                                drawPath(shadowPath, Color(0xFF03141F).copy(alpha = 0.42f * segment.alpha))
+                            }
                             if (segment.polygon.size >= 3) {
                                 val path = Path().apply {
                                     moveTo(segment.polygon.first().x, segment.polygon.first().y)
                                     segment.polygon.drop(1).forEach { lineTo(it.x, it.y) }
                                     close()
                                 }
-                                drawPath(path, Color(0xFF052A43).copy(alpha = 0.54f * segment.alpha))
-                                drawPath(path, Color(0xFF168CFF).copy(alpha = 0.72f * segment.alpha))
+                                drawPath(path, Color(0xFF063459).copy(alpha = 0.56f * segment.alpha))
+                                drawPath(path, Color(0xFF1A96FF).copy(alpha = 0.78f * segment.alpha))
                             }
-                            val a = segment.centerStart
-                            val b = segment.centerEnd
-                            if (a != null && b != null) {
+                            segment.centerSegment?.let { (a, b) ->
                                 drawLine(
-                                    Color(0xFFBDEEFF).copy(alpha = 0.92f * segment.alpha),
+                                    Color(0xFFBDEEFF).copy(alpha = 0.86f * segment.alpha),
                                     androidx.compose.ui.geometry.Offset(a.x, a.y),
                                     androidx.compose.ui.geometry.Offset(b.x, b.y),
                                     2.2f
                                 )
-                                if ((segment.progressStart / 24.0).toInt() != (segment.progressEnd / 24.0).toInt()) {
-                                    val dx = b.x - a.x
-                                    val dy = b.y - a.y
-                                    val length = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                                    val ux = dx / length
-                                    val uy = dy / length
-                                    val mid = androidx.compose.ui.geometry.Offset((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f)
-                                    val arrowLength = 10f.coerceAtLeast((length * 0.38f).coerceAtMost(24f))
-                                    val tip = androidx.compose.ui.geometry.Offset(mid.x + ux * arrowLength, mid.y + uy * arrowLength)
-                                    val base = androidx.compose.ui.geometry.Offset(mid.x - ux * arrowLength * 0.55f, mid.y - uy * arrowLength * 0.55f)
-                                    val perpX = -uy * arrowLength * 0.5f
-                                    val perpY = ux * arrowLength * 0.5f
-                                    val arrow = Path().apply {
-                                        moveTo(tip.x, tip.y)
-                                        lineTo(base.x + perpX, base.y + perpY)
-                                        lineTo(base.x - perpX, base.y - perpY)
+                            }
+                        }
+                        projectedChevrons.forEach { chevron ->
+                            fun drawWing(wing: List<ArScreenPoint>) {
+                                if (wing.size >= 3) {
+                                    val wingPath = Path().apply {
+                                        moveTo(wing.first().x, wing.first().y)
+                                        wing.drop(1).forEach { lineTo(it.x, it.y) }
                                         close()
                                     }
-                                    drawPath(arrow, Color.White.copy(alpha = 0.94f * segment.alpha))
+                                    drawPath(wingPath, Color.White.copy(alpha = 0.92f * chevron.alpha))
                                 }
                             }
+                            drawWing(chevron.leftWing)
+                            drawWing(chevron.rightWing)
                         }
                     }
 

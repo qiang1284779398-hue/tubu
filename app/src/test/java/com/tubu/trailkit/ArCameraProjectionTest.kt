@@ -185,4 +185,97 @@ class ArCameraProjectionTest {
         assertEquals(points.first(), cleaned.first())
         assertEquals(points.last(), cleaned.last())
     }
+
+    @Test fun oneEuroPoseFilterSuppressesMicroJitterAndPreservesOrthogonality() {
+        val filter = ArOneEuroPoseFilter()
+        fun pose(headingDeg: Double, pitchDeg: Double = 0.0): ArCameraPose {
+            val yaw = Math.toRadians(headingDeg)
+            val pitch = Math.toRadians(pitchDeg)
+            val cosP = kotlin.math.cos(pitch)
+            val forward = ArVector3(kotlin.math.sin(yaw) * cosP, kotlin.math.cos(yaw) * cosP, kotlin.math.sin(pitch))
+            val right = ArVector3(kotlin.math.cos(yaw), -kotlin.math.sin(yaw), 0.0)
+            val up = ArVector3(
+                right.north * forward.up - right.up * forward.north,
+                right.up * forward.east - right.east * forward.up,
+                right.east * forward.north - right.north * forward.east
+            )
+            return ArCameraPose(right, up, forward)
+        }
+
+        filter.apply(pose(10.0, 0.0), 1_000_000_000L)
+        val jittered = filter.apply(pose(13.0, 2.0), 1_020_000_000L)
+        assertTrue(abs(signedTurnAngle(10.0, jittered.headingDegrees)) < 1.0)
+        assertTrue(abs(jittered.imageRight.dot(jittered.forward)) < 1e-6)
+        assertTrue(abs(jittered.imageRight.dot(jittered.imageUp)) < 1e-6)
+    }
+
+    @Test fun headingStabilizerRejectsMagneticSpikeAndPreservesGameHeading() {
+        val stabilizer = ArHeadingStabilizer()
+        val gamePose = northFacingLevelPose
+        val eastPose = ArCameraPose(
+            imageRight = ArVector3(0.0, -1.0, 0.0),
+            imageUp = ArVector3(0.0, 0.0, 1.0),
+            forward = ArVector3(1.0, 0.0, 0.0)
+        )
+        val spikedPose = ArCameraPose(
+            imageRight = ArVector3(-0.766, -0.642, 0.0),
+            imageUp = ArVector3(0.0, 0.0, 1.0),
+            forward = ArVector3(0.642, -0.766, 0.0)
+        )
+        stabilizer.updateMagneticReference(gamePose, eastPose, 48.0, 3, 0.05)
+        val initial = stabilizer.applyTrueNorthOffset(gamePose)
+        assertEquals(90.0, initial.headingDegrees, 0.01)
+
+        // Sudden magnetic interference (48 -> 85 uT) must be ignored.
+        stabilizer.updateMagneticReference(gamePose, spikedPose, 85.0, 3, 0.05)
+        val afterSpike = stabilizer.applyTrueNorthOffset(gamePose)
+        assertEquals(90.0, afterSpike.headingDegrees, 0.01)
+    }
+
+    @Test fun egoPoseFilterLocksLaneWithinThreePointFiveMetersAndExtrapolatesForward() {
+        val filter = ArEgoPoseFilter()
+        val route = prepareRoute(listOf(0.0 to 0.0, 0.002 to 0.0))
+        val match = matchRouteContinuously(route, 0.0001 to 0.000018, null, 100.0)!!
+        assertTrue(match.distanceMeters < 3.5)
+
+        filter.updateGps(0.0001, 0.000018, 1.5, 1_000_000_000L, match, 12.0)
+        val atFix = filter.sampleAt(1_000_000_000L, route)!!
+        assertTrue(atFix.isLaneLocked)
+        assertTrue(abs(atFix.longitude) < 0.000005)
+
+        val halfSecondLater = filter.sampleAt(1_500_000_000L, route)!!
+        assertTrue(halfSecondLater.progressMeters > atFix.progressMeters + 0.5)
+    }
+
+    @Test fun nearFieldElevationsBlendSmoothlyFromCameraGround() {
+        val samples = listOf(
+            ArRouteSample(0.0, 0.0, 0.0, 105.0),
+            ArRouteSample(0.0, 0.00003, 3.0, 106.0),
+            ArRouteSample(0.0, 0.00010, 10.0, 108.0)
+        )
+        val stabilized = stabilizeNearFieldElevations(samples, 0.0, 100.0, 6.0)
+        assertEquals(100.0, stabilized[0].elevationMeters!!, 1e-6)
+        assertEquals(103.0, stabilized[1].elevationMeters!!, 1e-6)
+        assertEquals(108.0, stabilized[2].elevationMeters!!, 1e-6)
+    }
+
+    @Test fun nearPlaneSegmentClipPreservesVisiblePortionAndChevronsBuild() {
+        val clipped = projectArWorldSegmentToNearPlane(
+            ArVector3(0.0, -0.5, -1.4),
+            ArVector3(0.0, 6.0, -1.4),
+            northFacingLevelPose,
+            500.0, 1000.0, 1000.0, 0.5
+        )
+        assertNotNull(clipped)
+        assertTrue(clipped!!.first.y > clipped.second.y)
+
+        val route = prepareRoute(listOf(0.0 to 0.0, 0.0005 to 0.0))
+        val samples = sampleArRouteAheadAdaptive(route, listOf(100.0, 100.0), 0.0, 30.0)
+        val chevrons = buildArGroundChevronPolygons(
+            samples, 0.0, 0.0, 0.0, 0.0, 0.0, 100.0, 1.45, spacingMeters = 6.5
+        )
+        assertTrue(chevrons.isNotEmpty())
+        assertEquals(4, chevrons.first().leftWing.size)
+        assertEquals(4, chevrons.first().rightWing.size)
+    }
 }

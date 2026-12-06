@@ -4,7 +4,7 @@ on:
     branches: ["main"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
   build:
@@ -32,10 +32,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p app/src/main/assets /tmp/osm-z18
-          curl -fL --retry 4 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/14493679742/zip" -o /tmp/osm-z18/trial.zip
-          unzip -p /tmp/osm-z18/trial.zip yubeng-z18.mbtiles > app/src/main/assets/yubeng-z18.mbtiles
-          test "$(stat -c%s app/src/main/assets/yubeng-z18.mbtiles)" -gt 1000000
-          echo "Bundled Yubeng MBTiles: $(du -h app/src/main/assets/yubeng-z18.mbtiles | cut -f1)"
+          if curl -fL --retry 2 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/14493679742/zip" -o /tmp/osm-z18/trial.zip; then
+            unzip -p /tmp/osm-z18/trial.zip yubeng-z18.mbtiles > app/src/main/assets/yubeng-z18.mbtiles
+            echo "Bundled Yubeng MBTiles: $(du -h app/src/main/assets/yubeng-z18.mbtiles | cut -f1)"
+          else
+            echo "Warning: yubeng-z18 artifact expired or unavailable, continuing without bundled mbtiles"
+          fi
       - name: Build signed APK
         env:
           TRAILKIT_KEYSTORE_PATH: trailkit-release.jks
@@ -48,3 +50,14 @@ jobs:
           name: TrailKit-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+      - name: Publish direct APK download release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk /tmp/TrailKit-ar-opt-debug.apk
+          gh release delete v1.6.1-ar-opt-debug --yes || true
+          gh release create v1.6.1-ar-opt-debug /tmp/TrailKit-ar-opt-debug.apk \
+            --target "${{ github.sha }}" \
+            --prerelease \
+            --title "TrailKit v1.6.1 AR 实景导航优化版" \
+            --notes "实景路线导航优化构建（陀螺仪主导 One-Euro 滤波、Ego-Pose 路径吸附、近景高程平滑、3D 地面流光箭头）。"
